@@ -10,9 +10,10 @@ import {
   MIN_WALLPAPER_OPACITY,
   type RetroFontPreset,
 } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { Upload, X } from "lucide-react";
 
-import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
+import { m as resolveMessage } from "../../i18n/messages";
 import {
   RETRO_FONT_DEFINITIONS,
   resolveWallpaperAccent,
@@ -22,12 +23,16 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 export function WallpaperSettingsSection() {
-  const settings = usePrimarySettings();
-  const updateSettings = useUpdatePrimarySettings();
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const m = useMessages();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -74,7 +79,7 @@ export function WallpaperSettingsSection() {
     // Allow large wallpapers up to 100MB.
     const maxBytes = 100 * 1024 * 1024;
     if (file.size > maxBytes) {
-      alert("Image is too large. Please select an image under 100MB.");
+      alert(resolveMessage(msg("Image is too large. Please select an image under 100MB.")));
       return;
     }
 
@@ -93,15 +98,17 @@ export function WallpaperSettingsSection() {
   };
 
   return (
-    <SettingsSection id="appearance-wallpaper" title="Wallpaper & Atmosphere">
+    <SettingsSection id="appearance-wallpaper" title={gt("Wallpaper & Atmosphere")}>
       {/* Wallpaper Mode Selector */}
       <SettingsRow
         {...searchableSetting("wallpaper-mode")}
-        description="Choose whether to display background wallpaper art behind your workspace."
+        description={gt(
+          "Choose whether to display background wallpaper art behind your workspace.",
+        )}
         resetAction={
           wallpaperMode !== DEFAULT_UNIFIED_SETTINGS.wallpaperMode ? (
             <SettingResetButton
-              label="wallpaper mode"
+              ariaLabel={gt("Reset wallpaper mode to default")}
               onClick={() =>
                 updateSettings({
                   wallpaperMode: DEFAULT_UNIFIED_SETTINGS.wallpaperMode,
@@ -117,21 +124,21 @@ export function WallpaperSettingsSection() {
               variant={wallpaperMode === "none" ? "secondary" : "outline"}
               onClick={() => updateSettings({ wallpaperMode: "none" })}
             >
-              Solid Theme
+              <T>Solid Theme</T>
             </Button>
             <Button
               size="sm"
               variant={wallpaperMode === "preset" ? "secondary" : "outline"}
               onClick={() => updateSettings({ wallpaperMode: "preset" })}
             >
-              Preset Wallpapers
+              <T>Preset Wallpapers</T>
             </Button>
             <Button
               size="sm"
               variant={wallpaperMode === "custom" ? "secondary" : "outline"}
               onClick={() => updateSettings({ wallpaperMode: "custom" })}
             >
-              Custom Image
+              <T>Custom Image</T>
             </Button>
           </div>
         }
@@ -142,6 +149,7 @@ export function WallpaperSettingsSection() {
         <div className="my-2 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           {Object.values(WALLPAPER_PRESET_DEFINITIONS).map((def) => {
             const isSelected = wallpaperPreset === def.id;
+            const presetLabel = m(def.label);
             return (
               <button
                 key={def.id}
@@ -155,7 +163,7 @@ export function WallpaperSettingsSection() {
               >
                 <div className="relative h-28 w-full overflow-hidden bg-muted">
                   <img
-                    alt={def.label}
+                    alt={presetLabel}
                     src={def.url}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     style={{
@@ -166,20 +174,19 @@ export function WallpaperSettingsSection() {
                   <div
                     className="absolute bottom-2 right-2 size-3.5 rounded-full border border-white/20 shadow-sm"
                     style={{ backgroundColor: def.accentColor }}
-                    title={`Ambient accent: ${def.accentColor}`}
                   />
                 </div>
                 <div className="p-3 bg-card/60 backdrop-blur-xs flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-medium text-sm text-foreground">{def.label}</span>
+                    <span className="font-medium text-sm text-foreground">{presetLabel}</span>
                     {isSelected && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-primary px-1.5 py-0.5 rounded-sm bg-primary/10">
-                        Active
+                      <span className="text-3xs font-semibold uppercase tracking-wider text-primary px-1.5 py-0.5 rounded-sm bg-primary/10">
+                        <T>Active</T>
                       </span>
                     )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-                    {def.description}
+                    {m(def.description)}
                   </p>
                 </div>
               </button>
@@ -192,27 +199,29 @@ export function WallpaperSettingsSection() {
       {wallpaperMode === "custom" ? (
         <div className="my-2 space-y-3 rounded-lg border border-border/60 p-3.5 bg-card/40">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+            <div className="flex flex-1 items-center gap-1.5">
               <Input
-                placeholder="Paste direct image URL (https://...)"
+                size="compact"
+                font="mono"
+                placeholder={gt("Paste direct image URL (https://...)")}
                 value={
                   wallpaperCustomUrl.startsWith("data:")
-                    ? "(Uploaded local image)"
+                    ? gt("(Uploaded local image)")
                     : wallpaperCustomUrl
                 }
                 disabled={wallpaperCustomUrl.startsWith("data:")}
                 onChange={(e) => updateSettings({ wallpaperCustomUrl: e.target.value })}
-                className="text-xs font-mono pr-8"
               />
               {wallpaperCustomUrl && (
-                <button
+                <Button
                   type="button"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  size="icon-xs"
+                  variant="ghost"
                   onClick={() => updateSettings({ wallpaperCustomUrl: "" })}
-                  title="Clear custom wallpaper"
+                  aria-label={gt("Clear custom wallpaper")}
                 >
                   <X className="size-4" />
-                </button>
+                </Button>
               )}
             </div>
             <div className="flex gap-2">
@@ -223,14 +232,9 @@ export function WallpaperSettingsSection() {
                 className="hidden"
                 onChange={handleFileUpload}
               />
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-                onClick={() => fileInputRef.current?.click()}
-              >
+              <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
                 <Upload className="size-3.5" />
-                Upload Image
+                <T>Upload Image</T>
               </Button>
             </div>
           </div>
@@ -238,14 +242,16 @@ export function WallpaperSettingsSection() {
             <div className="relative h-28 w-full overflow-hidden rounded-md border border-border/80">
               <img
                 src={wallpaperCustomUrl}
-                alt="Custom wallpaper preview"
+                alt={gt("Custom wallpaper preview")}
                 className="h-full w-full object-cover"
               />
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Paste an online image URL or upload any PNG, JPG, WebP, or GIF from your device
-              (high-res up to 100MB supported).
+              <T>
+                Paste an online image URL or upload any PNG, JPG, WebP, or GIF from your device
+                (high-res up to 100MB supported).
+              </T>
             </p>
           )}
         </div>
@@ -256,11 +262,13 @@ export function WallpaperSettingsSection() {
         <>
           <SettingsRow
             {...searchableSetting("wallpaper-opacity")}
-            description="Adjust wallpaper brightness and atmospheric contrast behind the code."
+            description={gt(
+              "Adjust wallpaper brightness and atmospheric contrast behind the code.",
+            )}
             resetAction={
               wallpaperOpacity !== DEFAULT_UNIFIED_SETTINGS.wallpaperOpacity ? (
                 <SettingResetButton
-                  label="wallpaper brightness"
+                  ariaLabel={gt("Reset wallpaper brightness to default")}
                   onClick={() =>
                     updateSettings({
                       wallpaperOpacity: DEFAULT_UNIFIED_SETTINGS.wallpaperOpacity,
@@ -278,7 +286,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperOpacity}%
                 </output>
                 <input
-                  aria-label="Wallpaper brightness"
+                  aria-label={gt("Wallpaper brightness")}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-opacity"
                   max={MAX_WALLPAPER_OPACITY}
@@ -300,11 +308,11 @@ export function WallpaperSettingsSection() {
 
           <SettingsRow
             {...searchableSetting("wallpaper-blur")}
-            description="Blur the background to keep code and conversation text razor-sharp."
+            description={gt("Blur the background to keep code and conversation text razor-sharp.")}
             resetAction={
               wallpaperBlur !== DEFAULT_UNIFIED_SETTINGS.wallpaperBlur ? (
                 <SettingResetButton
-                  label="wallpaper blur"
+                  ariaLabel={gt("Reset wallpaper blur to default")}
                   onClick={() =>
                     updateSettings({
                       wallpaperBlur: DEFAULT_UNIFIED_SETTINGS.wallpaperBlur,
@@ -322,7 +330,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperBlur}px
                 </output>
                 <input
-                  aria-label="Wallpaper blur"
+                  aria-label={gt("Wallpaper blur")}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-blur"
                   max={MAX_WALLPAPER_BLUR}
@@ -344,11 +352,13 @@ export function WallpaperSettingsSection() {
 
           <SettingsRow
             {...searchableSetting("wallpaper-message-opacity")}
-            description="Control how transparent or opaque chat text boxes and message bubbles appear over the wallpaper."
+            description={gt(
+              "Control how transparent or opaque chat text boxes and message bubbles appear over the wallpaper.",
+            )}
             resetAction={
               wallpaperMessageOpacity !== DEFAULT_UNIFIED_SETTINGS.wallpaperMessageOpacity ? (
                 <SettingResetButton
-                  label="text box opacity"
+                  ariaLabel={gt("Reset text box opacity to default")}
                   onClick={() =>
                     updateSettings({
                       wallpaperMessageOpacity: DEFAULT_UNIFIED_SETTINGS.wallpaperMessageOpacity,
@@ -366,7 +376,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperMessageOpacity}%
                 </output>
                 <input
-                  aria-label="Text box opacity"
+                  aria-label={gt("Text box opacity")}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-message-opacity"
                   max={MAX_WALLPAPER_MESSAGE_OPACITY}
@@ -390,12 +400,14 @@ export function WallpaperSettingsSection() {
           />
           <SettingsRow
             {...searchableSetting("wallpaper-pixelated")}
-            description="Maintain crisp pixel rendering without blur smoothing for 8-bit / pixel artwork."
+            description={gt(
+              "Maintain crisp pixel rendering without blur smoothing for 8-bit / pixel artwork.",
+            )}
             control={
               <Switch
                 checked={wallpaperPixelated}
                 onCheckedChange={(checked) => updateSettings({ wallpaperPixelated: checked })}
-                aria-label="Pixel-art rendering"
+                aria-label={gt("Pixel-art rendering")}
               />
             }
           />
@@ -405,18 +417,20 @@ export function WallpaperSettingsSection() {
       {/* Tip 1: Auto-Accent Color Matching (Ambient Tint) */}
       <SettingsRow
         {...searchableSetting("wallpaper-auto-accent")}
-        description="Extract and synchronize UI accents, glowing borders, and focus rings to match the wallpaper."
+        description={gt(
+          "Extract and synchronize UI accents, glowing borders, and focus rings to match the wallpaper.",
+        )}
         control={
           <div className="flex items-center gap-3">
             <div
               className="size-4 rounded-full border border-white/20 shadow-xs transition-colors"
               style={{ backgroundColor: currentAccent }}
-              title={`Current accent: ${currentAccent}`}
+              aria-label={gt("Current accent: {currentAccent}", { currentAccent })}
             />
             <Switch
               checked={wallpaperAutoAccent}
               onCheckedChange={(checked) => updateSettings({ wallpaperAutoAccent: checked })}
-              aria-label="Auto-accent tint matching"
+              aria-label={gt("Auto-accent tint matching")}
             />
           </div>
         }
@@ -425,11 +439,13 @@ export function WallpaperSettingsSection() {
       {/* Tip 2: Pixel-Art / Retro Monospace Font Support */}
       <SettingsRow
         {...searchableSetting("retro-font-preset")}
-        description="Pair your environment with nostalgic arcade pixel art or vintage CRT terminal typography."
+        description={gt(
+          "Pair your environment with nostalgic arcade pixel art or vintage CRT terminal typography.",
+        )}
         resetAction={
           retroFontPreset !== DEFAULT_UNIFIED_SETTINGS.retroFontPreset ? (
             <SettingResetButton
-              label="retro font"
+              ariaLabel={gt("Reset retro font to default")}
               onClick={() =>
                 updateSettings({
                   retroFontPreset: DEFAULT_UNIFIED_SETTINGS.retroFontPreset,
@@ -448,17 +464,17 @@ export function WallpaperSettingsSection() {
                 }
               }}
             >
-              <SelectTrigger size="sm" aria-label="Retro font preset">
+              <SelectTrigger size="sm" aria-label={gt("Retro font preset")}>
                 <SelectValue>
-                  {RETRO_FONT_DEFINITIONS[retroFontPreset]?.label ?? "Default"}
+                  {m(RETRO_FONT_DEFINITIONS[retroFontPreset]?.label ?? msg("Default"))}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup align="end">
                 {Object.entries(RETRO_FONT_DEFINITIONS).map(([key, def]) => (
                   <SelectItem key={key} value={key}>
                     <div className="flex flex-col">
-                      <span className="font-medium">{def.label}</span>
-                      <span className="text-[11px] text-muted-foreground">{def.description}</span>
+                      <span className="font-medium">{m(def.label)}</span>
+                      <span className="text-2xs text-muted-foreground">{m(def.description)}</span>
                     </div>
                   </SelectItem>
                 ))}
@@ -471,6 +487,7 @@ export function WallpaperSettingsSection() {
                   fontFamily: RETRO_FONT_DEFINITIONS[retroFontPreset]?.family,
                 }}
               >
+                {/* oxlint-disable-next-line t3code/no-untranslated-copy -- sample code snippet for font preview */}
                 const status = &quot;READY_01&quot;;
               </div>
             ) : null}

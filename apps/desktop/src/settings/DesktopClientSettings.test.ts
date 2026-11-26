@@ -18,9 +18,7 @@ import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopClientSettings from "./DesktopClientSettings.ts";
 
-const encodeClientSettingsJson = Schema.encodeEffect(
-  Schema.fromJsonString(ClientSettingsSchema),
-);
+const encodeClientSettingsJson = Schema.encodeEffect(Schema.fromJsonString(ClientSettingsSchema));
 
 const clientSettings: ClientSettings = {
   ...DEFAULT_CLIENT_SETTINGS,
@@ -32,6 +30,7 @@ const clientSettings: ClientSettings = {
   browserDefaultAppearance: "dark",
   browserRecordingFrameRate: 60,
   browserLinkTarget: "app",
+  sideThreadOpenTarget: "main",
   browserAutoShowFloatingPreview: false,
   browserProfiles: [{ id: "work", name: "Work", kind: "persistent" }],
   browserDefaultProfileId: "work",

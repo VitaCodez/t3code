@@ -62,8 +62,12 @@ export function WallpaperBackdrop() {
 
       {/* Center readability focus scrim so reading area maintains contrast against bright neon signs */}
       <div
-        className="absolute inset-0 bg-radial-[circle_at_center] from-black/35 via-black/50 to-black/80"
-        style={{ opacity: 0.5 + dimmingFactor * 0.5 }}
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at center, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.5) 50%, rgb(0 0 0 / 0.8))",
+          opacity: 0.5 + dimmingFactor * 0.5,
+        }}
       />
     </div>
   );

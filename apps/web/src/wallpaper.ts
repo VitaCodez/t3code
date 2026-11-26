@@ -1,4 +1,5 @@
 import type { RetroFontPreset, WallpaperMode, WallpaperPreset } from "@t3tools/contracts";
+import { msg } from "gt-react";
 
 export interface WallpaperPresetDefinition {
   readonly id: WallpaperPreset;
@@ -23,40 +24,40 @@ export const WALLPAPER_PRESET_DEFINITIONS: Readonly<
 > = {
   "cyberpunk-kowloon": {
     id: "cyberpunk-kowloon",
-    label: "Cyberpunk Kowloon",
-    description: "Iconic neon night streetscape in Jordan / Kowloon (Capy style)",
+    label: msg("Cyberpunk Kowloon"),
+    description: msg("Iconic neon night streetscape in Jordan / Kowloon (Capy style)"),
     accentColor: "#00e5ff", // Neon Cyan
     url: "/wallpapers/cyberpunk-kowloon.png",
     pixelated: true,
   },
   "synthwave-sunset": {
     id: "synthwave-sunset",
-    label: "Synthwave Grid",
-    description: "80s outrun retro grid horizon with glowing synthwave sunset",
+    label: msg("Synthwave Grid"),
+    description: msg("80s outrun retro grid horizon with glowing synthwave sunset"),
     accentColor: "#ff71ce", // Neon Pink
     url: SYNTHWAVE_SVG,
     pixelated: false,
   },
   "lofi-rain": {
     id: "lofi-rain",
-    label: "Lo-Fi Tokyo Rain",
-    description: "Warm ambient rainy window overlooking night city lights",
+    label: msg("Lo-Fi Tokyo Rain"),
+    description: msg("Warm ambient rainy window overlooking night city lights"),
     accentColor: "#f59e0b", // Warm Amber
     url: LOFI_RAIN_SVG,
     pixelated: false,
   },
   "matrix-code": {
     id: "matrix-code",
-    label: "Matrix Terminal",
-    description: "Retro phosphor digital glyph stream across dark glass",
+    label: msg("Matrix Terminal"),
+    description: msg("Retro phosphor digital glyph stream across dark glass"),
     accentColor: "#10b981", // Phosphor Green
     url: MATRIX_SVG,
     pixelated: true,
   },
   "deep-space": {
     id: "deep-space",
-    label: "Cosmic Nebula",
-    description: "Deep space nebula with starlight and interstellar dust",
+    label: msg("Cosmic Nebula"),
+    description: msg("Deep space nebula with starlight and interstellar dust"),
     accentColor: "#a855f7", // Electric Violet
     url: DEEP_SPACE_SVG,
     pixelated: false,
@@ -73,29 +74,29 @@ export const RETRO_FONT_DEFINITIONS: Readonly<
   >
 > = {
   none: {
-    label: "Default Font",
+    label: msg("Default Font"),
     family: "",
-    description: "Standard system typeface",
+    description: msg("Standard system typeface"),
   },
   vt323: {
     label: "VT323",
     family: "'VT323', 'Courier New', 'Lucida Console', monospace",
-    description: "Vintage CRT phosphor terminal typeface",
+    description: msg("Vintage CRT phosphor terminal typeface"),
   },
   "press-start": {
-    label: "Press Start 2P",
+    label: msg("Press Start 2P"),
     family: "'Press Start 2P', 'Small Fonts', 'Fixedsys', monospace",
-    description: "Classic 8-bit arcade pixel font",
+    description: msg("Classic 8-bit arcade pixel font"),
   },
   silkscreen: {
-    label: "Silkscreen",
+    label: msg("Silkscreen"),
     family: "'Silkscreen', 'Monaco', 'Consolas', monospace",
-    description: "Clean modern geometric pixel typeface",
+    description: msg("Clean modern geometric pixel typeface"),
   },
   "retro-code": {
-    label: "Retro Monospace",
+    label: msg("Retro Monospace"),
     family: "'Fixedsys', 'Courier New', 'Courier Prime', monospace",
-    description: "Classic fixed-width programmer typewriter font",
+    description: msg("Classic fixed-width programmer typewriter font"),
   },
 };
 

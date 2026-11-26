@@ -11,7 +11,7 @@ import { rememberedSettingsPage, workspaceSelectionsIn } from "./workspace-tab-n
 /** Settings joins the two list tabs as a top-level Android destination. */
 export type AndroidWorkspaceNavigationTab = WorkspaceTab | "settings";
 
-const WORKSPACE_ROUTES = new Set(["Home", "Thread", "PullRequest"]);
+const WORKSPACE_ROUTES = new Set(["Home", "Thread", "PullRequest", "Issue"]);
 
 /** The Settings tab resets over Home alone so stale chat and PR history is dropped. */
 export function androidWorkspaceTabNavigationState(
@@ -35,12 +35,4 @@ export function androidWorkspaceSettingsOpen(state: NavigationState): boolean {
       .slice(0, state.index + 1)
       .filter((route) => WORKSPACE_ROUTES.has(route.name) || isSettingsRoute(route.name)),
   );
-}
-
-export function androidWorkspaceTabFromNavigationState(
-  state: NavigationState,
-  selected: AndroidWorkspaceNavigationTab,
-): AndroidWorkspaceNavigationTab {
-  if (androidWorkspaceSettingsOpen(state)) return "settings";
-  return selected === "settings" ? "threads" : selected;
 }

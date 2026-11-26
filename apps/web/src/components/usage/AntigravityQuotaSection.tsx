@@ -1,6 +1,8 @@
 import type { AntigravityQuotaBucket, AntigravityQuotaSummary } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { AntigravityIcon } from "../Icons";
 
@@ -9,10 +11,10 @@ interface AntigravityQuotaSectionProps {
   readonly className?: string;
 }
 
-function formatResetCountdown(resetTimeIso: string): string {
+function formatResetCountdown(resetTimeIso: string, resolve: MessageResolver = m): string {
   const resetMs = new Date(resetTimeIso).getTime();
   const diffMs = resetMs - Date.now();
-  if (isNaN(resetMs) || diffMs <= 0) return "Refreshes soon";
+  if (isNaN(resetMs) || diffMs <= 0) return resolve(msg("Refreshes soon"));
 
   const diffMinutes = Math.floor(diffMs / 60000);
   const hours = Math.floor(diffMinutes / 60);
@@ -21,12 +23,12 @@ function formatResetCountdown(resetTimeIso: string): string {
   const remainingMins = diffMinutes % 60;
 
   if (days > 0) {
-    return `Refreshes in ${days}d ${remainingHours}h`;
+    return resolve(msg("Refreshes in {days}d {remainingHours}h", { days, remainingHours }));
   }
   if (hours > 0) {
-    return `Refreshes in ${hours}h ${remainingMins}m`;
+    return resolve(msg("Refreshes in {hours}h {remainingMins}m", { hours, remainingMins }));
   }
-  return `Refreshes in ${remainingMins}m`;
+  return resolve(msg("Refreshes in {remainingMins}m", { remainingMins }));
 }
 
 function getQuotaColor(fraction: number): { stroke: string; text: string } {
@@ -53,6 +55,8 @@ interface CircularQuotaGaugeProps {
 }
 
 export function CircularQuotaGauge({ bucket }: CircularQuotaGaugeProps) {
+  const gt = useGT();
+  const resolveMessage = useMessages();
   const fraction = Math.max(0, Math.min(1, bucket.remainingFraction));
   const percentage = Math.round(fraction * 100);
   const colors = getQuotaColor(fraction);
@@ -64,7 +68,9 @@ export function CircularQuotaGauge({ bucket }: CircularQuotaGaugeProps) {
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - fraction);
 
-  const countdown = bucket.resetTime ? formatResetCountdown(bucket.resetTime) : null;
+  const countdown = bucket.resetTime
+    ? formatResetCountdown(bucket.resetTime, resolveMessage)
+    : null;
 
   return (
     <div className="flex min-w-0 items-center gap-3.5 rounded-lg border border-border/50 bg-background/50 p-2.5 transition-colors hover:border-border/80">
@@ -107,8 +113,8 @@ export function CircularQuotaGauge({ bucket }: CircularQuotaGaugeProps) {
 
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <span className="truncate text-xs font-medium text-foreground">{bucket.name}</span>
-        <span className="truncate text-[11px] text-muted-foreground">
-          {countdown ?? (bucket.window === "5h" ? "5-hour window" : "Weekly window")}
+        <span className="truncate text-2xs text-muted-foreground">
+          {countdown ?? (bucket.window === "5h" ? gt("5-hour window") : gt("Weekly window"))}
         </span>
       </div>
     </div>
@@ -118,8 +124,11 @@ export function CircularQuotaGauge({ bucket }: CircularQuotaGaugeProps) {
 export function AntigravityQuotaSection({ quota, className }: AntigravityQuotaSectionProps) {
   // Trigger periodic re-render to update the "Refreshes in Xm" countdown smoothly
   const [, setTick] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- 60s wall-clock tick to keep relative countdown labels fresh.
   useEffect(() => {
-    const timer = setInterval(() => setTick((t) => t + 1), 60_000);
+    const timer = setInterval(() => {
+      setTick((t) => t + 1);
+    }, 60_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -136,12 +145,14 @@ export function AntigravityQuotaSection({ quota, className }: AntigravityQuotaSe
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <AntigravityIcon className="size-4 text-[#4285F4]" />
+          <AntigravityIcon className="size-4" style={{ color: "#4285F4" }} />
           <h3 className="text-sm font-semibold tracking-tight text-foreground">
-            Antigravity Quotas & Limits
+            <T>Antigravity Quotas &amp; Limits</T>
           </h3>
         </div>
-        <span className="text-[11px] text-muted-foreground font-mono">Rolling Limits</span>
+        <span className="text-2xs text-muted-foreground font-mono">
+          <T>Rolling Limits</T>
+        </span>
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
@@ -153,10 +164,7 @@ export function AntigravityQuotaSection({ quota, className }: AntigravityQuotaSe
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-xs font-semibold text-foreground">{group.name}</span>
               {group.description ? (
-                <span
-                  className="truncate text-[10px] text-muted-foreground max-w-[200px]"
-                  title={group.description}
-                >
+                <span className="max-w-50 truncate text-3xs text-muted-foreground">
                   {group.description.replace(/^Models within this group:\s*/i, "")}
                 </span>
               ) : null}
