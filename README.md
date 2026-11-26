@@ -29,9 +29,9 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 
 ## Added Features & Modifications (Fork)
 
-- **LaTeX Math Rendering**: Integrated full LaTeX rendering support for mathematical formulas and notation inside chat messages.
+- **LaTeX Math Rendering**: Enabled TeX math rendering by default in chat messages.
 - **Conversations Sidebar**: Added a dedicated **Conversations** field/history viewer in the sidebar for quickly browsing, searching, and opening recent conversation sessions.
-- **Antigravity cost and quota**: Added Antigravity cost and quota graph and usage overview.
+- **Gemini Usage Pricing**: Added canonical Gemini model-name normalization for usage cost estimation.
 - **Custom wallpaper**: Added option to customize wallpaper in T3 Code.
 
 ---

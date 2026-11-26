@@ -1,6 +1,5 @@
 import {
   USAGE_MERGE_COMPATIBLE_SINCE,
-  type AntigravityQuotaSummary,
   type EnvironmentId,
   type UsageBucket,
   type UsageProviderKind,
@@ -104,7 +103,6 @@ export interface MergedUsage {
   readonly costQuality: CostQuality;
   readonly categoryCost: CategoryCost;
   readonly speedCost: SpeedCost;
-  readonly antigravityQuota?: AntigravityQuotaSummary | null;
   readonly duplicateSources: readonly string[];
   readonly contributingEnvironments: readonly EnvironmentId[];
   readonly contractMismatches: readonly UsageContractMismatch[];
@@ -325,7 +323,6 @@ const EMPTY_MERGED: MergedUsage = {
   },
   categoryCost: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, unsplit: 0 },
   speedCost: { standard: 0, fast: 0, ultrafast: 0, premium: 0 },
-  antigravityQuota: null,
   duplicateSources: [],
   contributingEnvironments: [],
   contractMismatches: [],
@@ -582,9 +579,6 @@ export function mergeUsage(
     a.hourStart.localeCompare(b.hourStart),
   );
 
-  const antigravityQuota =
-    current.map((e) => e.summary.antigravityQuota).find((q) => q != null) ?? null;
-
   return {
     costUsd,
     uncachedInputTokens,
@@ -621,7 +615,6 @@ export function mergeUsage(
       ...speedCost,
       standard: Math.max(0, costUsd - speedCost.fast - speedCost.ultrafast),
     },
-    antigravityQuota,
     duplicateSources: duplicates,
     contributingEnvironments,
     contractMismatches,

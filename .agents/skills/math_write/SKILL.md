@@ -1,21 +1,21 @@
 ---
 name: math_write
-description: Use when writing math or equations with LaTeX in t3code chat, markdown files, plans, or documentation. Explains the exact markdown and LaTeX structure required for proper KaTeX rendering, including inline vs block delimiters, syntax rules, supported LaTeX commands, and common pitfalls to avoid.
+description: Use when writing math or equations with LaTeX in t3code chat, markdown files, plans, or documentation. Explains the exact markdown and LaTeX structure required for proper math rendering, including inline vs block delimiters, syntax rules, supported LaTeX commands, and common pitfalls to avoid.
 ---
 
 # Writing LaTeX Math in t3code
 
 This skill guides you on how to format mathematical expressions and LaTeX equations so they render properly in t3code.
 
-t3code renders LaTeX using **KaTeX** via `remark-math` and `rehype-katex`.
+t3code renders LaTeX via `remark-math` and SVG math typesetting (and ` ```math ``` ` code fences on web and mobile).
 
 ---
 
 ## 1. How TO Write LaTeX (Correct Structures)
 
-### A. Inline Math: `$ ... $`
+### A. Inline Math: `$ ... $` (or `\( ... \)`)
 
-Wrap inline mathematical expressions in **single dollar signs** (`$`).
+Wrap inline mathematical expressions in **single dollar signs** (`$`) or `\( ... \)`.
 
 - **Format**: `$formula$`
 - **Strict Rule**: No whitespace immediately after opening `$` or before closing `$`.
@@ -31,9 +31,9 @@ Wrap inline mathematical expressions in **single dollar signs** (`$`).
 
 ---
 
-### B. Display / Block Math: `$$ ... $$`
+### B. Display / Block Math: `$$ ... $$` (or `\[ ... \]`)
 
-Wrap standalone, centered, or multiline formulas in **double dollar signs** (`$$`).
+Wrap standalone, centered, or multiline formulas in **double dollar signs** (`$$`) or `\[ ... \]`.
 
 - **Format**:
   ```markdown
@@ -101,15 +101,13 @@ $$
 
 ## 2. How NOT to Write LaTeX (Common Pitfalls)
 
-| ❌ What NOT to do            | Why it breaks                                                                   | ✅ What to do instead                                   |
-| :--------------------------- | :------------------------------------------------------------------------------ | :------------------------------------------------------ |
-| `\( E = mc^2 \)`             | `\( ... \)` is treated as escaped parentheses in markdown, **not** inline math. | Use `$E = mc^2$`                                        |
-| `\[ \frac{a}{b} \]`          | `\[ ... \]` is treated as escaped brackets, **not** block math.                 | Use `$$\frac{a}{b}$$`                                   |
-| `$ x + y $`                  | Spaces right after `$` or before `$` disable math parsing in `remark-math`.     | Use `$x + y$` (no padding spaces)                       |
-| ` ```latex \frac{a}{b} ``` ` | Renders as a raw syntax-highlighted code box, **not** a rendered formula.       | Use `$$ \frac{a}{b} $$`                                 |
-| `\documentclass{article}`    | KaTeX only parses mathematical formulas, not full LaTeX documents or preambles. | Only include the mathematical expression.               |
-| `$\textbf{**bold**}$`        | Markdown formatting is not evaluated inside math mode.                          | Use LaTeX commands: `\mathbf{x}` or `\text{\textbf{x}}` |
-| `$10 and $20`                | Multiple unescaped dollar signs in text can accidentally trigger math mode.     | Escape literal dollar signs: `\$10 and \$20`            |
+| ❌ What NOT to do            | Why it breaks                                                                  | ✅ What to do instead                                   |
+| :--------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------ |
+| `$ x + y $`                  | Spaces right after `$` or before `$` disable math parsing in `remark-math`.    | Use `$x + y$` (no padding spaces)                       |
+| ` ```latex \frac{a}{b} ``` ` | Renders as a raw syntax-highlighted code box, **not** a rendered formula.      | Use `$$ \frac{a}{b} $$` or ` ```math ... ``` `          |
+| `\documentclass{article}`    | The math renderer only parses mathematical formulas, not full LaTeX documents. | Only include the mathematical expression.               |
+| `$\textbf{**bold**}$`        | Markdown formatting is not evaluated inside math mode.                         | Use LaTeX commands: `\mathbf{x}` or `\text{\textbf{x}}` |
+| `$10 and $20`                | Multiple unescaped dollar signs in text can accidentally trigger math mode.    | Escape literal dollar signs: `\$10 and \$20`            |
 
 ---
 
