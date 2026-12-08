@@ -98,17 +98,15 @@ export function WallpaperSettingsSection() {
   };
 
   return (
-    <SettingsSection id="appearance-wallpaper" title={gt("Wallpaper & Atmosphere")}>
+    <SettingsSection id="appearance-wallpaper" title={gt`Wallpaper & Atmosphere`}>
       {/* Wallpaper Mode Selector */}
       <SettingsRow
         {...searchableSetting("wallpaper-mode")}
-        description={gt(
-          "Choose whether to display background wallpaper art behind your workspace.",
-        )}
+        description={gt`Choose whether to display background wallpaper art behind your workspace.`}
         resetAction={
           wallpaperMode !== DEFAULT_UNIFIED_SETTINGS.wallpaperMode ? (
             <SettingResetButton
-              ariaLabel={gt("Reset wallpaper mode to default")}
+              ariaLabel={gt`Reset wallpaper mode to default`}
               onClick={() =>
                 updateSettings({
                   wallpaperMode: DEFAULT_UNIFIED_SETTINGS.wallpaperMode,
@@ -203,10 +201,10 @@ export function WallpaperSettingsSection() {
               <Input
                 size="compact"
                 font="mono"
-                placeholder={gt("Paste direct image URL (https://...)")}
+                placeholder={gt`Paste direct image URL (https://...)`}
                 value={
                   wallpaperCustomUrl.startsWith("data:")
-                    ? gt("(Uploaded local image)")
+                    ? gt`(Uploaded local image)`
                     : wallpaperCustomUrl
                 }
                 disabled={wallpaperCustomUrl.startsWith("data:")}
@@ -218,7 +216,7 @@ export function WallpaperSettingsSection() {
                   size="icon-xs"
                   variant="ghost"
                   onClick={() => updateSettings({ wallpaperCustomUrl: "" })}
-                  aria-label={gt("Clear custom wallpaper")}
+                  aria-label={gt`Clear custom wallpaper`}
                 >
                   <X className="size-4" />
                 </Button>
@@ -242,7 +240,7 @@ export function WallpaperSettingsSection() {
             <div className="relative h-28 w-full overflow-hidden rounded-md border border-border/80">
               <img
                 src={wallpaperCustomUrl}
-                alt={gt("Custom wallpaper preview")}
+                alt={gt`Custom wallpaper preview`}
                 className="h-full w-full object-cover"
               />
             </div>
@@ -262,13 +260,11 @@ export function WallpaperSettingsSection() {
         <>
           <SettingsRow
             {...searchableSetting("wallpaper-opacity")}
-            description={gt(
-              "Adjust wallpaper brightness and atmospheric contrast behind the code.",
-            )}
+            description={gt`Adjust wallpaper brightness and atmospheric contrast behind the code.`}
             resetAction={
               wallpaperOpacity !== DEFAULT_UNIFIED_SETTINGS.wallpaperOpacity ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset wallpaper brightness to default")}
+                  ariaLabel={gt`Reset wallpaper brightness to default`}
                   onClick={() =>
                     updateSettings({
                       wallpaperOpacity: DEFAULT_UNIFIED_SETTINGS.wallpaperOpacity,
@@ -286,7 +282,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperOpacity}%
                 </output>
                 <input
-                  aria-label={gt("Wallpaper brightness")}
+                  aria-label={gt`Wallpaper brightness`}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-opacity"
                   max={MAX_WALLPAPER_OPACITY}
@@ -308,11 +304,11 @@ export function WallpaperSettingsSection() {
 
           <SettingsRow
             {...searchableSetting("wallpaper-blur")}
-            description={gt("Blur the background to keep code and conversation text razor-sharp.")}
+            description={gt`Blur the background to keep code and conversation text razor-sharp.`}
             resetAction={
               wallpaperBlur !== DEFAULT_UNIFIED_SETTINGS.wallpaperBlur ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset wallpaper blur to default")}
+                  ariaLabel={gt`Reset wallpaper blur to default`}
                   onClick={() =>
                     updateSettings({
                       wallpaperBlur: DEFAULT_UNIFIED_SETTINGS.wallpaperBlur,
@@ -330,7 +326,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperBlur}px
                 </output>
                 <input
-                  aria-label={gt("Wallpaper blur")}
+                  aria-label={gt`Wallpaper blur`}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-blur"
                   max={MAX_WALLPAPER_BLUR}
@@ -352,13 +348,11 @@ export function WallpaperSettingsSection() {
 
           <SettingsRow
             {...searchableSetting("wallpaper-message-opacity")}
-            description={gt(
-              "Control how transparent or opaque chat text boxes and message bubbles appear over the wallpaper.",
-            )}
+            description={gt`Control how transparent or opaque chat text boxes and message bubbles appear over the wallpaper.`}
             resetAction={
               wallpaperMessageOpacity !== DEFAULT_UNIFIED_SETTINGS.wallpaperMessageOpacity ? (
                 <SettingResetButton
-                  ariaLabel={gt("Reset text box opacity to default")}
+                  ariaLabel={gt`Reset text box opacity to default`}
                   onClick={() =>
                     updateSettings({
                       wallpaperMessageOpacity: DEFAULT_UNIFIED_SETTINGS.wallpaperMessageOpacity,
@@ -376,7 +370,7 @@ export function WallpaperSettingsSection() {
                   {wallpaperMessageOpacity}%
                 </output>
                 <input
-                  aria-label={gt("Text box opacity")}
+                  aria-label={gt`Text box opacity`}
                   className="settings-slider min-w-0 flex-1"
                   id="wallpaper-message-opacity"
                   max={MAX_WALLPAPER_MESSAGE_OPACITY}
@@ -400,14 +394,12 @@ export function WallpaperSettingsSection() {
           />
           <SettingsRow
             {...searchableSetting("wallpaper-pixelated")}
-            description={gt(
-              "Maintain crisp pixel rendering without blur smoothing for 8-bit / pixel artwork.",
-            )}
+            description={gt`Maintain crisp pixel rendering without blur smoothing for 8-bit / pixel artwork.`}
             control={
               <Switch
                 checked={wallpaperPixelated}
                 onCheckedChange={(checked) => updateSettings({ wallpaperPixelated: checked })}
-                aria-label={gt("Pixel-art rendering")}
+                aria-label={gt`Pixel-art rendering`}
               />
             }
           />
@@ -417,20 +409,18 @@ export function WallpaperSettingsSection() {
       {/* Tip 1: Auto-Accent Color Matching (Ambient Tint) */}
       <SettingsRow
         {...searchableSetting("wallpaper-auto-accent")}
-        description={gt(
-          "Extract and synchronize UI accents, glowing borders, and focus rings to match the wallpaper.",
-        )}
+        description={gt`Extract and synchronize UI accents, glowing borders, and focus rings to match the wallpaper.`}
         control={
           <div className="flex items-center gap-3">
             <div
               className="size-4 rounded-full border border-white/20 shadow-xs transition-colors"
               style={{ backgroundColor: currentAccent }}
-              aria-label={gt("Current accent: {currentAccent}", { currentAccent })}
+              aria-label={gt`Current accent: ${{ currentAccent }}`}
             />
             <Switch
               checked={wallpaperAutoAccent}
               onCheckedChange={(checked) => updateSettings({ wallpaperAutoAccent: checked })}
-              aria-label={gt("Auto-accent tint matching")}
+              aria-label={gt`Auto-accent tint matching`}
             />
           </div>
         }
@@ -439,13 +429,11 @@ export function WallpaperSettingsSection() {
       {/* Tip 2: Pixel-Art / Retro Monospace Font Support */}
       <SettingsRow
         {...searchableSetting("retro-font-preset")}
-        description={gt(
-          "Pair your environment with nostalgic arcade pixel art or vintage CRT terminal typography.",
-        )}
+        description={gt`Pair your environment with nostalgic arcade pixel art or vintage CRT terminal typography.`}
         resetAction={
           retroFontPreset !== DEFAULT_UNIFIED_SETTINGS.retroFontPreset ? (
             <SettingResetButton
-              ariaLabel={gt("Reset retro font to default")}
+              ariaLabel={gt`Reset retro font to default`}
               onClick={() =>
                 updateSettings({
                   retroFontPreset: DEFAULT_UNIFIED_SETTINGS.retroFontPreset,
@@ -464,7 +452,7 @@ export function WallpaperSettingsSection() {
                 }
               }}
             >
-              <SelectTrigger size="sm" aria-label={gt("Retro font preset")}>
+              <SelectTrigger size="sm" aria-label={gt`Retro font preset`}>
                 <SelectValue>
                   {m(RETRO_FONT_DEFINITIONS[retroFontPreset]?.label ?? msg("Default"))}
                 </SelectValue>

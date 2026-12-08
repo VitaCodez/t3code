@@ -132,7 +132,6 @@ describe("ElectronProtocol", () => {
       assert.deepEqual(unhandleMock.mock.calls, [["t3code-dev"]]);
     }).pipe(Effect.provide(layerProtocol)),
   );
-
   it.effect("keeps proxied paths on the configured server", () =>
     Effect.gen(function* () {
       let handler: ((request: Request) => Promise<Response>) | undefined;

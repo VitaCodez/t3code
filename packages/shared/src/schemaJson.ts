@@ -26,9 +26,10 @@ function stripCommentsAndTrailingCommas(input: string): string {
   let lastSliceStart = 0;
   let inString = false;
   let escaping = false;
+  let lastSignificantChar = "";
 
   for (let i = 0; i < len; i += 1) {
-    const char = input[i];
+    const char = input[i]!;
 
     if (inString) {
       if (escaping) {
@@ -37,6 +38,7 @@ function stripCommentsAndTrailingCommas(input: string): string {
         escaping = true;
       } else if (char === '"') {
         inString = false;
+        lastSignificantChar = '"';
       }
       continue;
     }
@@ -48,18 +50,19 @@ function stripCommentsAndTrailingCommas(input: string): string {
 
     // Single-line comment: //
     if (char === "/" && i + 1 < len && input[i + 1] === "/") {
-      result += input.slice(lastSliceStart, i);
+      result += input.slice(lastSliceStart, i) + " ";
       i += 2;
       while (i < len && input[i] !== "\n" && input[i] !== "\r") {
         i += 1;
       }
       lastSliceStart = i;
+      i -= 1;
       continue;
     }
 
     // Multi-line comment: /* ... */
     if (char === "/" && i + 1 < len && input[i + 1] === "*") {
-      result += input.slice(lastSliceStart, i);
+      result += input.slice(lastSliceStart, i) + " ";
       i += 2;
       while (i + 1 < len && !(input[i] === "*" && input[i + 1] === "/")) {
         i += 1;
@@ -70,39 +73,48 @@ function stripCommentsAndTrailingCommas(input: string): string {
       continue;
     }
 
-    // Trailing comma before } or ]
+    // Trailing comma before } or ]; a comma right after an opener trails nothing, so leave it for JSON.parse to reject.
     if (char === ",") {
-      let j = i + 1;
-      let nextChar: string | undefined;
-      while (j < len) {
-        const c = input[j];
-        if (!c) break;
-        if (c === " " || c === "\t" || c === "\n" || c === "\r") {
-          j += 1;
-          continue;
-        }
-        if (c === "/" && j + 1 < len && input[j + 1] === "/") {
-          j += 2;
-          while (j < len && input[j] !== "\n" && input[j] !== "\r") {
+      if (lastSignificantChar !== "[" && lastSignificantChar !== "{") {
+        let j = i + 1;
+        let nextChar: string | undefined;
+        while (j < len) {
+          const c = input[j];
+          if (!c) break;
+          if (c === " " || c === "\t" || c === "\n" || c === "\r") {
             j += 1;
+            continue;
           }
+          if (c === "/" && j + 1 < len && input[j + 1] === "/") {
+            j += 2;
+            while (j < len && input[j] !== "\n" && input[j] !== "\r") {
+              j += 1;
+            }
+            continue;
+          }
+          if (c === "/" && j + 1 < len && input[j + 1] === "*") {
+            j += 2;
+            while (j + 1 < len && !(input[j] === "*" && input[j + 1] === "/")) {
+              j += 1;
+            }
+            j = Math.min(j + 2, len);
+            continue;
+          }
+          nextChar = c;
+          break;
+        }
+        if (nextChar === "}" || nextChar === "]") {
+          result += input.slice(lastSliceStart, i);
+          lastSliceStart = i + 1;
           continue;
         }
-        if (c === "/" && j + 1 < len && input[j + 1] === "*") {
-          j += 2;
-          while (j + 1 < len && !(input[j] === "*" && input[j + 1] === "/")) {
-            j += 1;
-          }
-          j = Math.min(j + 2, len);
-          continue;
-        }
-        nextChar = c;
-        break;
       }
-      if (nextChar === "}" || nextChar === "]") {
-        result += input.slice(lastSliceStart, i);
-        lastSliceStart = i + 1;
-      }
+      lastSignificantChar = ",";
+      continue;
+    }
+
+    if (char !== " " && char !== "\t" && char !== "\n" && char !== "\r") {
+      lastSignificantChar = char;
     }
   }
 
@@ -113,12 +125,13 @@ function stripCommentsAndTrailingCommas(input: string): string {
   return result;
 }
 
-const parseLenientJsonGetter = SchemaGetter.transformEffect((input: string) =>
-  decodeJsonString(input).pipe(
-    Effect.catch(() => decodeJsonString(stripCommentsAndTrailingCommas(input))),
+const parseLenientJsonGetter = SchemaGetter.transformEffect((input: string) => {
+  const withoutBom = input.startsWith("\uFEFF") ? input.slice(1) : input;
+  return decodeJsonString(withoutBom).pipe(
+    Effect.catch(() => decodeJsonString(stripCommentsAndTrailingCommas(withoutBom))),
     Effect.mapError((error) => error.issue),
-  ),
-);
+  );
+});
 
 const fromLenientJsonString = new SchemaTransformation.Transformation(
   parseLenientJsonGetter,
