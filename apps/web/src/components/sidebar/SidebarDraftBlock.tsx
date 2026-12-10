@@ -355,7 +355,9 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   const draftsByThreadKey = useComposerDraftStore(
     useShallow((store) =>
       Object.fromEntries(
-        props.draftIds.map((draftId) => [draftId, store.draftsByThreadKey[draftId]] as const),
+        props.draftIds
+          .filter((draftId) => draftId !== props.routeDraftId || props.routeDraftComposer === null)
+          .map((draftId) => [draftId, store.draftsByThreadKey[draftId]] as const),
       ),
     ),
   );

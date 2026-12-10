@@ -50,6 +50,8 @@ export function useRestingComposerControlsLayout(
     const currentHost = useControlsAsHost ? controls : host;
     if (!currentHost || !controls) return;
     let stopObserving = () => {};
+    let frame: number | null = null;
+    let pendingReobserve = false;
     const observeControls = () => {
       stopObserving();
       stopObserving = observeResize(
@@ -64,11 +66,25 @@ export function useRestingComposerControlsLayout(
       );
       measure();
     };
+    const scheduleUpdate = (reobserve: boolean) => {
+      pendingReobserve = pendingReobserve || reobserve;
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const shouldReobserve = pendingReobserve;
+        pendingReobserve = false;
+        if (shouldReobserve) observeControls();
+        else measure();
+      });
+    };
     observeControls();
-    const mutations = new MutationObserver(observeControls);
+    const mutations = new MutationObserver((records) => {
+      scheduleUpdate(records.some((record) => record.type === "childList"));
+    });
     mutations.observe(controls, { childList: true, subtree: true, characterData: true });
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
       stopObserving();
       mutations.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);

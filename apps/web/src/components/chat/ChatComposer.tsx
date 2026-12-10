@@ -1218,7 +1218,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
-  const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt();
+  const [hasWrappedPrompt, observeWrappedPrompt] = useComposerMultilinePrompt(
+    isMobileViewport && !forceExpandedOnMobile && !prompt.includes("\n"),
+  );
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
@@ -4056,7 +4058,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerDraftTarget,
       composerModelOptions,
       isEditingQueuedMessage,
-      composerCursor,
       activePendingProgress,
       pendingApprovals,
       heldRequestIds,
@@ -4155,6 +4156,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     />
   ) : null;
   // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
+  const composerSendRequiresModifier = composerRequiresModifier(settings.sendShortcut, prompt);
   const alternateSendShortcutLabel = shortcutLabelForCommand(
     keybindings,
     "composer.sendAlternate",
@@ -4163,7 +4165,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerFocus: true,
         draftThreadRoute: routeKind === "draft",
         turnRunning: true,
-        composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, prompt),
+        composerRequiresModifier: composerSendRequiresModifier,
       },
     },
   );

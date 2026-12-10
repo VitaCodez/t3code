@@ -1202,6 +1202,7 @@ function ComposerPromptEditorTiptapInner(
   }
   const appliedDraftKeyRef = useRef(draftKey);
   const draftSetAsideRef = useRef<{ key: string; state: EditorState } | null>(null);
+  const lastHandledTransactionRef = useRef<Transaction | null>(null);
 
   const citationCommentActions = {
     openComment: openCitation,
@@ -1222,6 +1223,8 @@ function ComposerPromptEditorTiptapInner(
   };
 
   const handleEditorChange = (updated: TiptapEditor, transaction: Transaction) => {
+    if (lastHandledTransactionRef.current === transaction) return;
+    lastHandledTransactionRef.current = transaction;
     const map = serializeEditorDoc(updated.state.doc);
     const contextIds = literalText ? [] : [...map.contextIds];
     const { from, to } = updated.state.selection;

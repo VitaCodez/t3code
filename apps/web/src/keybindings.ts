@@ -328,6 +328,8 @@ export function resolveChatShortcutCommand(
     return primaryCommand;
   }
 
+  if (activeKeybindings.length === 0) return null;
+
   const activeCommand = resolveShortcutCommand(event, activeKeybindings, {
     ...options,
     matchCommand: (command) =>

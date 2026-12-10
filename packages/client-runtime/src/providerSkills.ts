@@ -216,16 +216,24 @@ function planProviderWorkspaceSnapshotRefresh(
     lost || (previous.retryNotBefore !== null && now >= previous.retryNotBefore)
       ? null
       : previous.retryNotBefore;
-  const state = {
-    requestedAt,
-    retryNotBefore,
-    failedAttempts:
-      lost || (requestedAt !== null && now - requestedAt >= PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS)
-        ? 0
-        : previous.failedAttempts,
-    hadSnapshot: hasSnapshot,
-    snapshotPending: pending,
-  };
+  const failedAttempts =
+    lost || (requestedAt !== null && now - requestedAt >= PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS)
+      ? 0
+      : previous.failedAttempts;
+  const state =
+    requestedAt === previous.requestedAt &&
+    retryNotBefore === previous.retryNotBefore &&
+    failedAttempts === previous.failedAttempts &&
+    hasSnapshot === previous.hadSnapshot &&
+    pending === previous.snapshotPending
+      ? previous
+      : {
+          requestedAt,
+          retryNotBefore,
+          failedAttempts,
+          hadSnapshot: hasSnapshot,
+          snapshotPending: pending,
+        };
   const refresh =
     (requestedAt === null || now - requestedAt >= PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS) &&
     !hasCurrentProviderWorkspaceSnapshot(provider, cwd, now) &&

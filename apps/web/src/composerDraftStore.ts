@@ -922,17 +922,17 @@ const EMPTY_THREAD_DRAFT = Object.freeze<ComposerThreadDraftState>({
 function createEmptyThreadDraft(): ComposerThreadDraftState {
   return {
     prompt: "",
-    images: [],
-    files: [],
-    nonPersistedImageIds: [],
-    persistedAttachments: [],
-    terminalContexts: [],
-    previewAnnotations: [],
-    reviewComments: [],
-    threadContexts: [],
-    environmentContexts: [],
+    images: EMPTY_IMAGES,
+    files: EMPTY_FILES,
+    nonPersistedImageIds: EMPTY_IDS,
+    persistedAttachments: EMPTY_PERSISTED_ATTACHMENTS,
+    terminalContexts: EMPTY_TERMINAL_CONTEXTS,
+    previewAnnotations: EMPTY_PREVIEW_ANNOTATIONS,
+    reviewComments: EMPTY_REVIEW_COMMENTS,
+    threadContexts: EMPTY_THREAD_CONTEXTS,
+    environmentContexts: EMPTY_ENVIRONMENT_CONTEXTS,
     replyTo: null,
-    modelSelectionByProvider: {},
+    modelSelectionByProvider: EMPTY_MODEL_SELECTION_BY_PROVIDER,
     activeProvider: null,
     runtimeMode: null,
     interactionMode: null,
@@ -1615,6 +1615,29 @@ function normalizeComposerTarget(
   return target;
 }
 
+const draftIdByScopedThreadKeyCache = new WeakMap<
+  Record<string, DraftSessionState>,
+  ReadonlyMap<string, string>
+>();
+
+function readDraftIdByScopedThreadKey(
+  draftThreadsByThreadKey: Record<string, DraftSessionState>,
+): ReadonlyMap<string, string> {
+  const cached = draftIdByScopedThreadKeyCache.get(draftThreadsByThreadKey);
+  if (cached) return cached;
+  const index = new Map<string, string>();
+  for (const [draftId, draftSession] of Object.entries(draftThreadsByThreadKey)) {
+    const scopedKey = scopedThreadKey(
+      scopeThreadRef(draftSession.environmentId, draftSession.threadId),
+    );
+    if (!index.has(scopedKey)) {
+      index.set(scopedKey, draftId);
+    }
+  }
+  draftIdByScopedThreadKeyCache.set(draftThreadsByThreadKey, index);
+  return index;
+}
+
 export function resolveComposerDraftKey(
   state: ComposerThreadLookupState,
   target: ComposerThreadTarget,
@@ -1628,13 +1651,11 @@ export function resolveComposerDraftKey(
     if (state.draftsByThreadKey[scopedKey]) {
       return scopedKey;
     }
-    for (const [draftId, draftSession] of Object.entries(state.draftThreadsByThreadKey)) {
-      if (
-        draftSession.environmentId === normalizedTarget.environmentId &&
-        draftSession.threadId === normalizedTarget.threadId
-      ) {
-        return draftId;
-      }
+    const matchingDraftId = readDraftIdByScopedThreadKey(state.draftThreadsByThreadKey).get(
+      scopedKey,
+    );
+    if (matchingDraftId !== undefined) {
+      return matchingDraftId;
     }
     return scopedKey;
   }
@@ -4674,6 +4695,35 @@ composerDraftLoadedState = partializeComposerDraftStoreState(composerDraftStore.
 
 export const useComposerDraftStore = composerDraftStore;
 
+function didReconcilableDraftModelsChange(
+  previous: ComposerDraftStoreState,
+  next: ComposerDraftStoreState,
+): boolean {
+  if (previous.draftThreadsByThreadKey !== next.draftThreadsByThreadKey) return true;
+  if (previous.draftsByThreadKey === next.draftsByThreadKey) return false;
+  const check = (key: string) => {
+    if (next.draftThreadsByThreadKey[key]) return false;
+    const prevDraft = previous.draftsByThreadKey[key];
+    const nextDraft = next.draftsByThreadKey[key];
+    if (prevDraft === nextDraft) return false;
+    const prevProvider = prevDraft?.activeProvider ?? null;
+    const nextProvider = nextDraft?.activeProvider ?? null;
+    if (prevProvider !== nextProvider) return true;
+    if (nextProvider === null) return false;
+    return (
+      prevDraft?.modelSelectionByProvider[nextProvider] !==
+      nextDraft?.modelSelectionByProvider[nextProvider]
+    );
+  };
+  for (const key in next.draftsByThreadKey) {
+    if (check(key)) return true;
+  }
+  for (const key in previous.draftsByThreadKey) {
+    if (!(key in next.draftsByThreadKey) && check(key)) return true;
+  }
+  return false;
+}
+
 export function subscribeComposerDraftModelReconciliation(input: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly threadRefsAtom: Atom.Atom<ReadonlyArray<ScopedThreadRef>>;
@@ -4684,9 +4734,10 @@ export function subscribeComposerDraftModelReconciliation(input: {
   readonly pendingThreadIdsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlySet<ThreadId>>;
 }): () => void {
   const draftsAtom = Atom.make(composerDraftStore.getState());
-  const unsubscribeDrafts = composerDraftStore.subscribe((state) =>
-    input.registry.set(draftsAtom, state),
-  );
+  const unsubscribeDrafts = composerDraftStore.subscribe((state, previous) => {
+    if (!didReconcilableDraftModelsChange(previous, state)) return;
+    input.registry.set(draftsAtom, state);
+  });
   const threadKeysAtom = Atom.map(
     input.threadRefsAtom,
     (refs) => new Set(refs.map(scopedThreadKey)),
