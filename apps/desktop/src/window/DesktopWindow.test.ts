@@ -1024,4 +1024,29 @@ describe("DesktopWindow", () => {
         }
       }),
   );
+
+  it.effect.each([
+    { platform: "darwin" as const, registersInputEvent: true },
+    { platform: "win32" as const, registersInputEvent: false },
+    { platform: "linux" as const, registersInputEvent: false },
+  ])(
+    "registers the trackpad input-event listener only on macOS ($platform)",
+    ({ platform, registersInputEvent }) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount: yield* Ref.make(0),
+          mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+          platform,
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMain;
+        }).pipe(Effect.provide(layer));
+
+        assert.equal(fakeWindow.webContentsListeners.has("input-event"), registersInputEvent);
+      }),
+  );
 });
