@@ -37,7 +37,9 @@ export type DesktopSecondaryBootstrapsRead =
     };
 
 export interface DesktopSecondaryBootstrapsReader {
-  readonly readResult: () => DesktopSecondaryBootstrapsRead;
+  readonly readResult: (
+    preReadBootstraps?: ReadonlyArray<DesktopEnvironmentBootstrap>,
+  ) => DesktopSecondaryBootstrapsRead;
   readonly readSnapshot: () => ReadonlyArray<DesktopEnvironmentBootstrap>;
 }
 
@@ -47,16 +49,18 @@ export function createDesktopSecondaryBootstrapsReader(
 ): DesktopSecondaryBootstrapsReader {
   let snapshot: ReadonlyArray<DesktopEnvironmentBootstrap> = [];
 
-  const readResult = (): DesktopSecondaryBootstrapsRead => {
-    const bridge = resolveBridge();
-    if (bridge === undefined) {
+  const readResult = (
+    preReadBootstraps?: ReadonlyArray<DesktopEnvironmentBootstrap>,
+  ): DesktopSecondaryBootstrapsRead => {
+    const bridge = preReadBootstraps === undefined ? resolveBridge() : undefined;
+    if (preReadBootstraps === undefined && bridge === undefined) {
       if (snapshot.length > 0) snapshot = [];
       return { _tag: "Success", bootstraps: snapshot };
     }
     try {
-      const next = bridge
-        .getLocalEnvironmentBootstraps()
-        .filter((entry) => entry.id !== PRIMARY_LOCAL_ENVIRONMENT_ID);
+      const next = (preReadBootstraps ?? bridge!.getLocalEnvironmentBootstraps()).filter(
+        (entry) => entry.id !== PRIMARY_LOCAL_ENVIRONMENT_ID,
+      );
       if (
         next.length !== snapshot.length ||
         next.some((entry, index) => {
@@ -93,8 +97,10 @@ const desktopSecondaryBootstrapsReader = createDesktopSecondaryBootstrapsReader(
   () => window.desktopBridge,
 );
 
-export function readDesktopSecondaryBootstrapsResult(): DesktopSecondaryBootstrapsRead {
-  return desktopSecondaryBootstrapsReader.readResult();
+export function readDesktopSecondaryBootstrapsResult(
+  preReadBootstraps?: ReadonlyArray<DesktopEnvironmentBootstrap>,
+): DesktopSecondaryBootstrapsRead {
+  return desktopSecondaryBootstrapsReader.readResult(preReadBootstraps);
 }
 
 export function readDesktopSecondaryBootstraps(): ReadonlyArray<DesktopEnvironmentBootstrap> {

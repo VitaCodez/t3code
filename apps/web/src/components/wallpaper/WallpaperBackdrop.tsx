@@ -1,19 +1,15 @@
 import { useState } from "react";
-import { usePrimarySettings } from "../../hooks/useSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { resolveWallpaperUrl, WALLPAPER_PRESET_DEFINITIONS } from "../../wallpaper";
 
 export function WallpaperBackdrop() {
-  const settings = usePrimarySettings();
+  const wallpaperMode = useClientSettings((settings) => settings.wallpaperMode);
+  const wallpaperPreset = useClientSettings((settings) => settings.wallpaperPreset);
+  const wallpaperCustomUrl = useClientSettings((settings) => settings.wallpaperCustomUrl);
+  const wallpaperOpacity = useClientSettings((settings) => settings.wallpaperOpacity);
+  const wallpaperBlur = useClientSettings((settings) => settings.wallpaperBlur);
+  const wallpaperPixelated = useClientSettings((settings) => settings.wallpaperPixelated);
   const [loadError, setLoadError] = useState(false);
-
-  const {
-    wallpaperMode,
-    wallpaperPreset,
-    wallpaperCustomUrl,
-    wallpaperOpacity,
-    wallpaperBlur,
-    wallpaperPixelated,
-  } = settings;
 
   if (wallpaperMode === "none") {
     return null;

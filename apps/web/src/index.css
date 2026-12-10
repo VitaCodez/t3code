@@ -1693,9 +1693,40 @@ html[data-theme-id="t3-chat"] [data-app-sidebar] {
   }
 }
 
-/* Recompute contrast wherever a subtree owns its own semantic color palette. */
+/* Recompute contrast wherever a subtree owns its own semantic color palette.
+   At default 100% contrast, alias directly so * { border-border outline-ring/50 } avoids
+   evaluating nested color-mix(in oklab, ...) on every element during hover/layout restyles. */
 :root,
 [data-app-sidebar] {
+  --contrast-toolbar-foreground: var(--toolbar-foreground);
+  --contrast-toolbar-border: var(--toolbar-border);
+  --contrast-toolbar-control-foreground: var(--toolbar-control-foreground);
+  --contrast-input: var(--input);
+  --contrast-accent: var(--accent);
+  --contrast-ring: var(--ring);
+  --contrast-command-selected: color-mix(in srgb, var(--contrast-foreground) 6%, transparent);
+  --contrast-command-highlight: color-mix(in srgb, var(--contrast-foreground) 9%, transparent);
+  --contrast-border: var(--border);
+  --contrast-foreground: var(--foreground);
+  --contrast-muted-foreground: var(--muted-foreground);
+  --contrast-placeholder: var(--placeholder);
+  --contrast-secondary-label: var(--secondary-label);
+  --contrast-icon-muted: var(--icon-muted);
+  --contrast-card-foreground: var(--card-foreground);
+  --contrast-popover-foreground: var(--popover-foreground);
+  --contrast-accent-foreground: var(--accent-foreground);
+  --contrast-secondary-foreground: var(--secondary-foreground);
+  --contrast-message-foreground: var(--message-foreground);
+  --contrast-sidebar-foreground: var(--sidebar-foreground);
+  --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+  --contrast-sidebar-border: var(--sidebar-border);
+  --contrast-sidebar-row-hover: var(--sidebar-row-hover);
+  --contrast-sidebar-row-active: var(--sidebar-row-active);
+  --contrast-sidebar-row-selected: var(--sidebar-row-selected);
+}
+
+html[data-contrast-adjusted],
+html[data-contrast-adjusted] [data-app-sidebar] {
   --contrast-toolbar-foreground: color-mix(
     in oklab,
     color-mix(

@@ -623,6 +623,26 @@ function readPrimaryEnvironmentTargetResult(
   }
 }
 
+type DesktopLocalBootstrapsRead =
+  | {
+      readonly _tag: "Success";
+      readonly bootstraps: ReadonlyArray<DesktopEnvironmentBootstrap>;
+    }
+  | {
+      readonly _tag: "Failure";
+      readonly cause: unknown;
+    };
+
+function readDesktopLocalBootstrapsResult(): DesktopLocalBootstrapsRead | null {
+  const bridge = window.desktopBridge;
+  if (bridge === undefined) return null;
+  try {
+    return { _tag: "Success", bootstraps: bridge.getLocalEnvironmentBootstraps() };
+  } catch (cause) {
+    return { _tag: "Failure", cause };
+  }
+}
+
 function primaryRegistrationToRetainAfterTopologyRead(
   previous: ReadonlyMap<string, CachedPlatformRegistration>,
   topologyRead: PrimaryEnvironmentTargetRead,
@@ -723,7 +743,14 @@ const layerPlatformConnectionSource = Layer.effect(
       const next = new Map<string, CachedPlatformRegistration>();
       const registrations: Array<PlatformConnectionRegistration> = [];
 
-      const primaryTopologyRead = readPrimaryEnvironmentTargetResult();
+      const sharedDesktopBootstraps = readDesktopLocalBootstrapsResult();
+
+      const primaryTopologyRead: PrimaryEnvironmentTargetRead =
+        sharedDesktopBootstraps?._tag === "Failure"
+          ? { _tag: "Failure", cause: sharedDesktopBootstraps.cause }
+          : readPrimaryEnvironmentTargetResult(() =>
+              readPrimaryEnvironmentTarget(sharedDesktopBootstraps?.bootstraps),
+            );
       const retainedPrimary = primaryRegistrationToRetainAfterTopologyRead(
         previous,
         primaryTopologyRead,
@@ -762,7 +789,10 @@ const layerPlatformConnectionSource = Layer.effect(
         }
       }
 
-      const topologyRead = readDesktopSecondaryBootstrapsResult();
+      const topologyRead =
+        sharedDesktopBootstraps?._tag === "Failure"
+          ? sharedDesktopBootstraps
+          : readDesktopSecondaryBootstrapsResult(sharedDesktopBootstraps?.bootstraps);
       for (const [id, cached] of secondaryRegistrationsToRetainAfterTopologyRead(
         previous,
         topologyRead,
