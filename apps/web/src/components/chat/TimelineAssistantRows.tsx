@@ -191,7 +191,7 @@ function AssistantForkButton({
         </>
       }
     >
-      <GitForkIcon className={cn("size-3", busy && "motion-safe:animate-pulse")} />
+      <GitForkIcon className={cn("size-3", busy && "opacity-60")} />
     </SharedTooltipTrigger>
   );
 }
@@ -236,7 +236,7 @@ function AssistantMessageMeta({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
+        "flex items-center gap-2 text-xs tabular-nums",
         alwaysVisible
           ? "opacity-100"
           : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",

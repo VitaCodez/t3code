@@ -151,10 +151,13 @@ export function attachTimelineViewport(
   });
   // Only a frame's input reaches the timeline unseen. Any other unexplained upward move is not
   // the reader's: the browser clamps scrollTop when content briefly shrinks.
+  // Live HTMLCollection length check avoids walking the entire timeline DOM when no iframes exist.
+  const embeddedFrames = scrollNode.getElementsByTagName("iframe");
   const frameHasInput = () =>
-    scrollNode.querySelector("iframe:hover") !== null ||
-    (document.activeElement instanceof HTMLIFrameElement &&
-      scrollNode.contains(document.activeElement));
+    embeddedFrames.length > 0 &&
+    (scrollNode.querySelector("iframe:hover") !== null ||
+      (document.activeElement instanceof HTMLIFrameElement &&
+        scrollNode.contains(document.activeElement)));
   const handleScroll = () => {
     if (
       scrolledUp({

@@ -540,17 +540,37 @@ const MAX_CACHED_BLOCK_CHARS = 2_000_000;
 const finishedBlockFileLinkSources = new Map<string, BlockFileLinkSources>();
 let cachedBlockChars = 0;
 
+const MAX_CACHED_FULL_FILE_LINK_KEYS = 512;
+const fullFileLinkSourcesKeyCache = new Map<string, string>();
+
+const MAX_CACHED_RESOLVED_FILE_LINKS = 512;
+type ResolvedFileLinkSources = {
+  readonly markdownFileLinkMetaByHref: Map<string, MarkdownFileLinkMeta>;
+  readonly inlineCodeFileLinkMetaByText: Map<string, MarkdownFileLinkMeta>;
+  readonly fileLinkParentSuffixByPath: Map<string, string>;
+};
+const resolvedFileLinkSourcesCache = new Map<string, ResolvedFileLinkSources>();
+
 function fileLinkSourcesKey(
   text: string,
   cwd: string | undefined,
   imageBaseDir: string | undefined,
   streamingBlocks: ReadonlyArray<string> | null,
 ): string {
-  if (!streamingBlocks) {
-    const { hrefs, spans } = blockFileLinkSources(text, cwd, imageBaseDir);
-    return JSON.stringify([[...new Set(hrefs)], [...new Set(spans)]]);
-  }
   const config = `${cwd ?? ""}\u0000${imageBaseDir ?? ""}\u0000`;
+  if (!streamingBlocks) {
+    const fullKey = config + text;
+    const cached = fullFileLinkSourcesKeyCache.get(fullKey);
+    if (cached !== undefined) return cached;
+    const { hrefs, spans } = blockFileLinkSources(text, cwd, imageBaseDir);
+    const serialized = JSON.stringify([[...new Set(hrefs)], [...new Set(spans)]]);
+    if (fullFileLinkSourcesKeyCache.size >= MAX_CACHED_FULL_FILE_LINK_KEYS) {
+      const oldest = fullFileLinkSourcesKeyCache.keys().next().value;
+      if (oldest !== undefined) fullFileLinkSourcesKeyCache.delete(oldest);
+    }
+    fullFileLinkSourcesKeyCache.set(fullKey, serialized);
+    return serialized;
+  }
   const hrefs = new Set<string>();
   const spans = new Set<string>();
   const last = streamingBlocks.length - 1;
@@ -579,7 +599,10 @@ function resolveFileLinkSources(
   key: string,
   cwd: string | undefined,
   imageBaseDir: string | undefined,
-) {
+): ResolvedFileLinkSources {
+  const cacheKey = `${cwd ?? ""}\u0000${imageBaseDir ?? ""}\u0000${key}`;
+  const cached = resolvedFileLinkSourcesCache.get(cacheKey);
+  if (cached !== undefined) return cached;
   const [hrefs, spans] = JSON.parse(key) as [string[], string[]];
   const markdownFileLinkMetaByHref = new Map<string, MarkdownFileLinkMeta>();
   for (const href of hrefs) {
@@ -595,7 +618,17 @@ function resolveFileLinkSources(
     ...[...markdownFileLinkMetaByHref.values()].map((meta) => meta.filePath),
     ...[...inlineCodeFileLinkMetaByText.values()].map((meta) => meta.filePath),
   ]);
-  return { markdownFileLinkMetaByHref, inlineCodeFileLinkMetaByText, fileLinkParentSuffixByPath };
+  const resolved = {
+    markdownFileLinkMetaByHref,
+    inlineCodeFileLinkMetaByText,
+    fileLinkParentSuffixByPath,
+  };
+  if (resolvedFileLinkSourcesCache.size >= MAX_CACHED_RESOLVED_FILE_LINKS) {
+    const oldest = resolvedFileLinkSourcesCache.keys().next().value;
+    if (oldest !== undefined) resolvedFileLinkSourcesCache.delete(oldest);
+  }
+  resolvedFileLinkSourcesCache.set(cacheKey, resolved);
+  return resolved;
 }
 
 function useChatMarkdownState(

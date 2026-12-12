@@ -315,47 +315,21 @@ export function EnvironmentSubagentAvatar({
   status?: OrchestrationV2TurnItem["status"] | undefined;
 }) {
   const providerEnvironmentId = remote?.environmentId ?? environmentId;
-  const providersAtom = serverEnvironment.providersValueAtom(providerEnvironmentId);
+  const providers = useAtomValue(serverEnvironment.providersValueAtom(providerEnvironmentId));
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(providerEnvironmentId));
-  const entries = (providers: ReadonlyArray<ServerProvider> | null | undefined) => {
-    const derived = deriveProviderInstanceEntries(providers ?? []);
-    return settings ? brandProviderInstanceEntries(derived, settings) : derived;
-  };
-  const providerDriver = useAtomValue(
-    providersAtom,
-    (providers) =>
-      providers?.find((provider) => provider.instanceId === providerInstanceId)?.driver,
-  );
-  const displayName = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.displayName,
-  );
-  const accentColor = useAtomValue(
-    providersAtom,
-    (providers) =>
-      entries(providers).find((entry) => entry.instanceId === providerInstanceId)?.accentColor,
-  );
-  const showBadge = useAtomValue(providersAtom, (providers) => {
-    const all = entries(providers);
-    const entry = all.find((candidate) => candidate.instanceId === providerInstanceId);
-    return entry !== undefined && shouldShowInstanceBadge(entry, all);
-  });
-  const anyInstanceBadge = useAtomValue(providersAtom, (providers) =>
-    hasInstanceBadge(entries(providers)),
-  );
-  const iconUrl = useAtomValue(
-    providersAtom,
-    (providers) =>
-      providers?.find((provider) => provider.instanceId === providerInstanceId)?.iconUrl,
-  );
+  const derived = deriveProviderInstanceEntries(providers ?? []);
+  const allEntries = settings ? brandProviderInstanceEntries(derived, settings) : derived;
+  const rawProvider = providers?.find((provider) => provider.instanceId === providerInstanceId);
+  const entry = allEntries.find((candidate) => candidate.instanceId === providerInstanceId);
+  const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, allEntries);
+  const anyInstanceBadge = hasInstanceBadge(allEntries);
   return (
     <SubagentAvatar
       {...props}
-      driver={providerDriver ?? (remote === undefined ? driver : undefined)}
-      displayName={displayName}
-      iconUrl={iconUrl}
-      accentColor={accentColor}
+      driver={rawProvider?.driver ?? (remote === undefined ? driver : undefined)}
+      displayName={entry?.displayName}
+      iconUrl={rawProvider?.iconUrl}
+      accentColor={entry?.accentColor}
       showBadge={showBadge}
       anyInstanceBadge={anyInstanceBadge}
     />

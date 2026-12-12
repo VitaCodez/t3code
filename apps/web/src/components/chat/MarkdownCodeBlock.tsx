@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { PlayIcon, WrapTextIcon, CheckIcon, CopyIcon } from "lucide-react";
 import { toHtml } from "hast-util-to-html";
-import React, { use, useEffect, useState, type ReactNode } from "react";
+import React, { startTransition, use, useEffect, useState, type ReactNode } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -30,6 +30,34 @@ import { PierreEntryIcon } from "./PierreEntryIcon";
 
 const MAX_HIGHLIGHT_CACHE_ENTRIES = 500;
 const MAX_HIGHLIGHT_CACHE_MEMORY_BYTES = 50 * 1024 * 1024;
+const MAX_SHIKI_CODE_CHARS = 150_000;
+const DEFERRED_HIGHLIGHT_CHAR_THRESHOLD = 4_000;
+const TOKENIZE_MAX_LINE_LENGTH = 1_000;
+
+function highlightCodeToHtmlSafe(
+  highlighter: Awaited<ReturnType<typeof getSyntaxHighlighterPromise>>,
+  code: string,
+  language: string,
+  themeName: DiffThemeName,
+): string {
+  try {
+    return highlighter.codeToHtml(code, {
+      lang: language,
+      theme: themeName,
+      tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    });
+  } catch (error) {
+    console.warn(
+      `Code highlighting failed for language "${language}", falling back to plain text.`,
+      error instanceof Error ? error.message : error,
+    );
+    return highlighter.codeToHtml(code, {
+      lang: "text",
+      theme: themeName,
+      tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    });
+  }
+}
 
 const highlightedCodeCache = new LRUCache<string>(
   MAX_HIGHLIGHT_CACHE_ENTRIES,
@@ -300,6 +328,27 @@ export function SuspenseShikiCodeBlock({
     );
   }
 
+  if (code.length > MAX_SHIKI_CODE_CHARS) {
+    return (
+      <div className="chat-markdown-shiki">
+        <pre className="shiki">
+          <code>{code}</code>
+        </pre>
+      </div>
+    );
+  }
+
+  if (!isStreaming && !hasStreamed && code.length > DEFERRED_HIGHLIGHT_CHAR_THRESHOLD) {
+    return (
+      <DeferredShikiCodeBlock
+        code={code}
+        language={language}
+        themeName={themeName}
+        cacheKey={cacheKey}
+      />
+    );
+  }
+
   return (
     <UncachedShikiCodeBlock
       code={code}
@@ -309,6 +358,72 @@ export function SuspenseShikiCodeBlock({
       isStreaming={isStreaming}
       preserveLines={isStreaming || hasStreamed}
     />
+  );
+}
+
+/** Paints plain code on Frame 0 during scroll and upgrades to highlighted HTML once idle. */
+function DeferredShikiCodeBlock({
+  code,
+  language,
+  themeName,
+  cacheKey,
+}: {
+  code: string;
+  language: string;
+  themeName: DiffThemeName;
+  cacheKey: string;
+}) {
+  const [rendered, setRendered] = useState<{ readonly key: string; readonly html: string } | null>(
+    null,
+  );
+  const cachedHtml = highlightedCodeCache.get(cacheKey) ?? null;
+  const highlightedHtml = cachedHtml ?? (rendered?.key === cacheKey ? rendered.html : null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- defers heavy Shiki WASM tokenization off the scroll-in frame
+  useEffect(() => {
+    if (highlightedCodeCache.get(cacheKey) != null) return;
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const run = () => {
+      void getSyntaxHighlighterPromise(language).then((highlighter) => {
+        if (cancelled) return;
+        const html = highlightCodeToHtmlSafe(highlighter, code, language, themeName);
+        highlightedCodeCache.set(cacheKey, html, estimateHighlightedSize(html, cacheKey));
+        startTransition(() => {
+          if (!cancelled) setRendered({ key: cacheKey, html });
+        });
+      });
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(run, { timeout: 120 });
+    } else {
+      timeoutId = setTimeout(run, 16);
+    }
+
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    };
+  }, [cacheKey, code, language, themeName]);
+
+  if (highlightedHtml !== null) {
+    return (
+      <div className="chat-markdown-shiki" dangerouslySetInnerHTML={{ __html: highlightedHtml }} />
+    );
+  }
+
+  return (
+    <div className="chat-markdown-shiki">
+      <pre className="shiki">
+        <code>{code}</code>
+      </pre>
+    </div>
   );
 }
 
@@ -341,7 +456,7 @@ function UncachedShikiCodeBlock({
         if (incrementalHighlight) return incrementalHighlight(code);
         return preserveLines
           ? highlightCodeToHast(highlighter, code, language, themeName)
-          : highlighter.codeToHtml(code, { lang: language, theme: themeName });
+          : highlightCodeToHtmlSafe(highlighter, code, language, themeName);
       } catch (error) {
         console.warn(
           `Code highlighting failed for language "${language}", falling back to plain text.`,
@@ -349,7 +464,7 @@ function UncachedShikiCodeBlock({
         );
         return preserveLines
           ? highlightCodeToHast(highlighter, code, "text", themeName)
-          : highlighter.codeToHtml(code, { lang: "text", theme: themeName });
+          : highlightCodeToHtmlSafe(highlighter, code, "text", themeName);
       }
     })();
     // A finished block is cached for the next mount; a streaming one is still changing.

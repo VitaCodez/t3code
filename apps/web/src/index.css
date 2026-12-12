@@ -402,12 +402,13 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility surface-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  background: color-mix(in srgb, var(--background) 96%, transparent);
 
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--background) !important;
+  /* Live backdrop-filter is GPU-expensive over scrolling lists; enable only with wallpaper active. */
+  html[data-wallpaper-active="true"] & {
+    background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
 
@@ -415,12 +416,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --alert-glass-tint: transparent;
   background:
     linear-gradient(
-      color-mix(in srgb, var(--alert-glass-tint) 4%, transparent),
-      color-mix(in srgb, var(--alert-glass-tint) 4%, transparent)
+      color-mix(in srgb, var(--alert-glass-tint) 6%, transparent),
+      color-mix(in srgb, var(--alert-glass-tint) 6%, transparent)
     ),
-    color-mix(in srgb, var(--background) var(--glass-opacity), transparent) !important;
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    color-mix(in srgb, var(--background) 96%, transparent) !important;
 
   &[data-variant="error"] {
     --alert-glass-tint: var(--destructive);
@@ -438,8 +437,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --alert-glass-tint: var(--warning);
   }
 
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--background) !important;
+  html[data-wallpaper-active="true"] & {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 }
 
@@ -499,9 +499,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  background: var(--popover);
   border-color: color-mix(
     in srgb,
     color-mix(in srgb, var(--contrast-foreground) 10%, transparent),
@@ -520,29 +518,23 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       0 24px 72px -20px rgb(0 0 0 / 90%);
   }
 
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--popover) !important;
+  html[data-wallpaper-active="true"] & {
+    background: color-mix(in srgb, var(--popover) 88%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
   }
 }
 
 @utility dialog-backdrop {
-  background: color-mix(in srgb, var(--background) 60%, transparent);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background: color-mix(in srgb, var(--background) 65%, transparent);
 
   @variant dark {
-    background: color-mix(in srgb, var(--background) 64%, transparent);
+    background: color-mix(in srgb, var(--background) 70%, transparent);
   }
 }
 
 @utility dropdown-glass {
-  background: color-mix(
-    in srgb,
-    var(--popover) 18%,
-    color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
-  );
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  background: var(--popover);
   border: 1px solid
     color-mix(
       in srgb,
@@ -550,8 +542,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       var(--foreground) var(--appearance-contrast-border-boost)
     );
 
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--popover) !important;
+  html[data-wallpaper-active="true"] & {
+    background: color-mix(in srgb, var(--popover) 90%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
   }
 }
 
@@ -638,30 +632,20 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @keyframes live-tool-shine {
-  from {
-    background-position:
-      -4.5rem 0,
-      0 0;
+  0%,
+  100% {
+    opacity: 0.62;
   }
-  to {
-    background-position:
-      calc(100% + 4.5rem) 0,
-      0 0;
+  50% {
+    opacity: 1;
   }
 }
 
+/* Compositor-only opacity pulse replaces background-position text-clip repaints. */
 @utility live-tool-shine {
   @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    color: transparent;
-    background-image:
-      linear-gradient(to right, transparent, var(--contrast-foreground), transparent),
-      linear-gradient(var(--contrast-secondary-label), var(--contrast-secondary-label));
-    background-size:
-      4.5rem 100%,
-      100% 100%;
-    background-repeat: no-repeat;
-    background-clip: text;
-    animation: live-tool-shine 2.2s steps(30) infinite;
+    color: var(--contrast-secondary-label);
+    animation: live-tool-shine 2.2s ease-in-out infinite;
     animation-play-state: var(--visible-animation-state, paused);
   }
 }
@@ -1922,24 +1906,15 @@ body {
   --desktop-window-right-resize-inset: 6px;
 }
 
-/* App-chrome grain. Baked into each surface's own background (behind
-   content) rather than a fixed overlay on top: a full-viewport overlay
-   forces the compositor to re-blend every frame any animation produces,
-   which multiplied idle GPU cost. The overlay's 0.035 opacity lives in the
-   SVG rect instead. Surfaces that float over the body (e.g. the inset main
-   card) must opt in via the surface-grain utility, or they lose the
-   grain's subtle brightening and stand out against the body. */
+/* Pre-baked 32x32 grayscale noise PNG replaces CPU-rendered 4-octave SVG feTurbulence. */
 :root {
-  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  --surface-grain-size: 256px 256px;
+  --surface-grain: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAQAAADZc7J/AAAFYklEQVR42h3ViX/IhxkG8J/S1Ze6qXOKBJtE3Z0sMRpHXNsSpY7S6oeaq8RdOlcQpQlFo0rEsNq0Rhyb+8jqSDG3UEGdFVfqaNVt+BPe5/N9njeIVsUNh6VbKUIT4XLkMd1GaTZoJFk7sUaoqJ+X1bJJiDzqW2eRw04LdspRyGtifaK7HjYYapi+LimqtlU+tEyySNPl+sgtZaXpYIOTImRbIDjrljMqOqWWnyTaIdU+h3yls0iTjZXrsD7GeSxDuAauidPZQBeVV1LwD489keQzfbRS1X3n/d0ml2XLMEMBeWT7Upp6hlrtzx64IfCSEu5bIYizQKb2Sitvveu+VtlRMwySJEw3iy0UapLHXlfLNG0VMEQJlWToIUUQJVJnLfQVIc039hlnvFqu+1lv4e55x49mKS3TdA+tke5tvVUwQaaFgssKmqO6X+zRxWYPjVXEJbfUk+OG0+Zr6o+2Wy/CB1bKEq+txhKU013wyKvCpUuSq51qhrqlmjF+ds8i7bQ22xXVNXPLQYlKWmez0dKNdPBZiE10NF6Szg7LNVoZgTVqiZWksOU6aW+wRJE+kNer4uT4VG2jrXXFGsEC/WTq6rYt5hqqv1BXfCnaLmFKam6dcNula2iMGGO1MUZBKSo7L0cQ5qLb1uiATD+Zp6ZG8rqmlJFiDDNcLXUUNsxtUboor6sa9qppm6KCsqrYpKJslVxVymB/8L7vdTTKE1sNVFoHhYXqppzhol3QQgUnXZJflCBDB2lKiTHBX/1WT/u95w19TdXCUqfcEWmWaiIsk/pc5zwXveuGTPUFC01wApvt8ot0ib4Sb4k74nVxwTRNNZdjmb/o4xPX/N4TDx03ynTxgk4+NkR3mVKc1sMMPyrrBctctt+Lhsnrc69ZoasSOlgkUUdtLfUnA1UU/EtxdQzS3lJr1HRRMSHWqqKF9dpZqrAKhvlUqniNtNXSfq8rZ5c8KgsmW+hvpljtqLzCJDhuvoVPVQywWqb3FZVgpxK2a2OL0c8tJuniiPcUEdyWrJgccz30lpUK6+aYQn7thOPK+JUpIpXVzXhDTDRAjEpSjHBfTXUEIQJzfCNEGY3FOKyYXjaKNsdeixWzz2jveOBz6w30wDmLFNZLrKkmCfq562XRdmsgzhJb/UeIc3prZbWJwr0o2gjZst0x2yIrfKGqJxJUtFnQVIwCEsQbopoteugpTJh5QjQ0SWU1tRIhToQXNDFFHROM9dh+r2gsaGWWm2bqKr8uVroj0fdW2+WGyao7o6TiBillhc2uGi5SiDryKaiyqoJGOvrBh34nSrJj4mS7qKBtCmlnvo+864KTosUiRpa7xvlWirTn7IN8zjggXCH99bTRTSNUFSFKf/sd8BuT7RbuLdH+J8I65/2gmXImyODZqMY9rclcsfI/VV7efVvttdYRs6z1tmayzPCSBjLclu2AA84r7bTWWtkqeNMCDyx2VIrFrqgtXhuD5TdPS8naGmCPAqorp69RRjirtRqKe8UeLQWdzXZaOVm+1kesR77QyW4R6mr69KwLmtpnmywrhUqxxEz1ZNn93G9TQbhDAt+64a5kSwyU6trT+iw3V64VDqrg35Z70yNlnPPEcndd90Q9beQR9LJLef2EipJptIbqilbJDP9U3H8FZuuqtSISvaGNnTqKeD7Cy3XzsWCHjdKtckxbWWZbrqdTQt20wyPbjVFFb49ckCvVVWflddx36ko0zUxBdbvkFe2woka4bLdZEhyx1U3jTTXWC6JUV9BF4Uo6ZZSHZpgt4+lSThN85oQKVmluokEWqmGwCEccstEtqTqJlU9Zoeq7p7UrvlPMSI09+yjz/R9zHx6VvyPoKQAAAABJRU5ErkJggg==");
+  --surface-grain-size: 64px 64px;
 }
 
-/* The live T3 Chat texture is a 128px grayscale tile with a constant 7/255
-   alpha. Keep our procedural texture cheap while matching that scale and
-   strength for the branded preset. */
 html[data-theme-id="t3-chat"] {
-  --surface-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.02745'/%3E%3C/svg%3E");
-  --surface-grain-size: 128px 128px;
+  --surface-grain: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAQAAADZc7J/AAAFZUlEQVR42h3U92PIBx6H8a9RL6Qam9onZzWHFmeUmFVnXbgmSF2i5qU1rlrrUOPUoYLaxFZcgxpHkSMVlIoiRexdNVtOrZYjbZp/4PPD83neT9DTjxY5po+Djhigl7v6qSHeGGvE6SHUDJ+oq61kESZ6IFYFS9RX1TbBbWV1k6CIVQYobaBd8km0TCNtDBKnjdm2+lKcUva6JEpLgVwaG66poJ1WrmojznANLFTPYJ+J8LFm5hsoxgnvGKaEF12zXmutPJCulDBvKC4IxMk0TWG/qCndyzLUdEY7tfSVR1+DTRKitsp6WaSklV5SxxDbhLotaGSISMvd1kFv84RqY4thupuuil56CtFcZ4XNcl8tp9zxRAllbLbcE8FNe3U02XJ3BM5Jds0uPR223wEt7bHMVvktdlQOJbXW3EErjbfRdA8Fy6wUqZQTtmtogtf9VQXV5FHRt65I1csF0yXbqpj/ixXvTZGWqO6BcoIt5njbJZVk6uNfcsntsUXuOWK2TC2tMFaYekbYZ7JG0mz2ta9NNkIdQbhXzVJbGT1cdiiL+2l7nfSD6+Y5464TImx1yQ67jdLE+yIUdlFBfYwWbBVjrhoa+1klHbU0UgevZP+9gQiFzDJBXgONsN9kj5S0RjdhrkvwlWC/c0Ktk1MtO7zgba9I0VaKQjoZbKP5lpsrUTnr/V0lBYSoq5PyosUIRjqmv2hH3fCanH52wRhMtVtPkVlY91ntU4H+Yn1vl/a2i5EkSaq8gk+9676PPC/Ku2pqoaAeEvRSVLwKcvmdKVpoaI4j9nhksAEy7BYrTjVBhhDbDZFTcSx0xCNjtHLeNDns1NJRBdR2UrhSUlX0lep+lOy+TuYIGiprI56q5YooMXpr7zsFLBVrokoqS5VftApirXNaVR28powQ3awRHNLKLHfVEeqBXtJkSBBjhLma6ircVAWVVk26Y+JcFmaSpX5QRZq2gpraeOzfThqqocua6aazs8IkySHRHIs18oEdHkqzQl3XnFE+y8TPDHZWsE2BrEH3ls8C6S4qbq/Srhrkjimq6yJUtBe8Y5MlYuTRTKKyyrvu1G9lGGShHaq6qIBzhjuir0T1/UV3PYxV3Bea6+9D0xwQY7O1Bmlkv1yeZQEPwvxevE1622tJdg+6uOG4Iq6YbZyXrJUiU3vvOWa8k5qI110/xYxxUdDAY9UlmKecfnKpqL4BcvvQqw5JskKmKDf9Ikm03RraJs3nOmYXYqjgvBn2eaavU5I0dFhX34t0RYjX3dTCU/HZNbwml5+c9w8RVqgpQ6Ytv0V1khRFfKmYbywz2ecGmOA7V6XbaZSiamkuVYSlirhrklSX/FEpJZUW/GSh9y0zSqyBervuvFgp1qvvkHBjHJcsw3Oqek5u531suTi5jZdulaCJDcpoJN4CNST7RKj3tHZRZ3WtV8lDF+S1wHjl7RThfBbKzjZabGXW8IIvHJCqqRbKS3HMJuGS7TMu28VoObTT0RljzPY/jV3S3Vv+ZK+DNjgoqKB4dqb2WeCW25rZbKaiyksVapUuTpkvxApPTTTSfv8x2r2sU29J9Eywx7ea+K8FqpqplSQZtoiyWmUdbVLJNoWUcysb8wh/kN9Yb5pqsiXGCVIs82fJumtitTAjRQl3xzQzrRKquNqu6qq6rr7R2FCtxEgzX08z3Rccd9MuL1ttt3r2G22lDqZY55CbjkqwwYvS1TPD8w5r7Zb2Dkp2xWl/E0wwxB7tPHPPG0Zb65wMFXT1Tx+Za5EU47SWZrHqGhiklCfq2OGG/j4Q5FRFJzlkGKaGeWpYL8UZsZpJyNYon4PizMuu8RSZWYuJVMIV9ZzVya+2/BRwQRK10QAAAABJRU5ErkJggg==");
+  --surface-grain-size: 64px 64px;
 }
 
 body {
@@ -2723,9 +2698,9 @@ html[data-wallpaper-active="true"] [data-slot="sidebar-wrapper"] {
 /* Sidebar with frosted glass */
 html[data-wallpaper-active="true"] [data-app-sidebar],
 html[data-wallpaper-active="true"] [data-slot="sidebar-inner"] {
-  background-color: color-mix(in srgb, var(--sidebar) 75%, transparent) !important;
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  background-color: color-mix(in srgb, var(--sidebar) 80%, transparent) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* SidebarInset transparent so wallpaper shows behind workspace */
@@ -2740,9 +2715,9 @@ html[data-wallpaper-active="true"] [data-slot="sidebar-inset"] main {
 
 /* Settings page readability and atmospheric frosted backdrop */
 html[data-wallpaper-active="true"] [data-settings-page-layout] {
-  background-color: color-mix(in srgb, var(--background) 80%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(1.2);
-  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  background-color: color-mix(in srgb, var(--background) 84%, transparent) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 html[data-wallpaper-active="true"] [data-settings-page-layout] > div {
@@ -2767,11 +2742,9 @@ html[data-wallpaper-active="true"] [data-timeline-loading="true"] {
   background-color: transparent !important;
 }
 
-/* Workspace header with translucent glass tint */
+/* Workspace header with translucent tint */
 html[data-wallpaper-active="true"] [data-chat-header] {
-  background-color: color-mix(in srgb, var(--background) 55%, transparent) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background-color: color-mix(in srgb, var(--background) 72%, transparent) !important;
 }
 
 /* Draft hero state / welcome headline readability over wallpaper */
@@ -2779,16 +2752,14 @@ html[data-wallpaper-active="true"] [data-chat-composer-overlay] h1 {
   text-shadow: 0 2px 14px rgb(0 0 0 / 80%);
 }
 
-/* Assistant message frosted glass card surface */
+/* Assistant message card surface over wallpaper (no per-row backdrop-filter to keep 120fps scroll) */
 html[data-wallpaper-active="true"]
   [data-timeline-row-kind="message"][data-message-role="assistant"] {
   background-color: color-mix(
     in srgb,
-    var(--card) var(--wallpaper-message-opacity, 45%),
+    var(--card) max(var(--wallpaper-message-opacity, 45%), 72%),
     transparent
   );
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid
     color-mix(
       in srgb,
@@ -2797,21 +2768,15 @@ html[data-wallpaper-active="true"]
     );
   border-radius: 1.25rem;
   padding: 1.15rem 1.25rem 0.85rem 1.25rem;
-  box-shadow: 0 4px 20px -2px rgb(0 0 0 / 25%);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 22%);
   margin-block: 0.5rem;
-}
-
-html[data-wallpaper-active="true"] [data-timeline-row-kind="assistant-meta"] {
-  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
 }
 
 /* User message bubble enhancements */
 html[data-wallpaper-active="true"]
   [data-timeline-row-kind="message"][data-message-role="user"]
   .bg-message {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 4px 16px -2px rgb(0 0 0 / 35%);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 28%);
   border: 1px solid
     color-mix(
       in srgb,
@@ -2820,55 +2785,29 @@ html[data-wallpaper-active="true"]
     );
 }
 
-/* Work group / tool calls frosted glass surface */
+/* Work group / tool calls surface */
 html[data-wallpaper-active="true"] [data-timeline-row-kind="work"],
 html[data-wallpaper-active="true"] [data-timeline-row-kind="work-live"],
 html[data-wallpaper-active="true"] [data-timeline-row-kind="work-toggle"],
 html[data-wallpaper-active="true"] [data-timeline-row-kind="thinking"] {
   background-color: color-mix(
     in srgb,
-    var(--card) calc(var(--wallpaper-message-opacity, 45%) * 0.85),
+    var(--card) max(calc(var(--wallpaper-message-opacity, 45%) * 0.85), 68%),
     transparent
   );
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
   border-radius: 0.85rem;
   padding: 0.6rem 0.85rem;
   margin-block: 0.35rem;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 20%);
 }
 
-/* Chat markdown typography readability enhancements over wallpaper */
-html[data-wallpaper-active="true"] .chat-markdown p,
-html[data-wallpaper-active="true"] .chat-markdown li,
-html[data-wallpaper-active="true"] .chat-markdown dt,
-html[data-wallpaper-active="true"] .chat-markdown dd,
-html[data-wallpaper-active="true"] .chat-markdown table {
-  text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
-}
-
-html[data-wallpaper-active="true"] .chat-markdown h1,
-html[data-wallpaper-active="true"] .chat-markdown h2,
-html[data-wallpaper-active="true"] .chat-markdown h3,
-html[data-wallpaper-active="true"] .chat-markdown h4,
-html[data-wallpaper-active="true"] .chat-markdown h5,
-html[data-wallpaper-active="true"] .chat-markdown h6 {
-  text-shadow:
-    0 1px 3px rgb(0 0 0 / 85%),
-    0 2px 8px rgb(0 0 0 / 50%);
-}
-
-/* Math equations ([data-markdown-math]) - frosted container for formula contrast */
+/* Math equations ([data-markdown-math]) */
 html[data-wallpaper-active="true"] .chat-markdown [data-markdown-math="display"] {
-  background-color: color-mix(in srgb, var(--background) 80%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background-color: color-mix(in srgb, var(--background) 85%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
   border-radius: 0.75rem;
   padding: 0.85rem 1.15rem !important;
   margin-block: 0.85rem !important;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
 }
 
 html[data-wallpaper-active="true"] .chat-markdown [data-markdown-math="inline"] {
@@ -2885,17 +2824,12 @@ html[data-wallpaper-active="true"] .chat-markdown :not(pre) > code {
 }
 
 html[data-wallpaper-active="true"] .chat-markdown pre {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
 }
 
 /* Blockquotes */
 html[data-wallpaper-active="true"] .chat-markdown blockquote {
-  background-color: color-mix(in srgb, var(--card) 50%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background-color: color-mix(in srgb, var(--card) 65%, transparent);
   border-left: 3px solid var(--accent);
   border-radius: 0.375rem;
   padding: 0.5rem 0.85rem;
@@ -2903,27 +2837,25 @@ html[data-wallpaper-active="true"] .chat-markdown blockquote {
 
 /* Chat composer surface in wallpaper mode */
 html[data-wallpaper-active="true"] [data-chat-composer-surface="true"] {
-  background-color: color-mix(in srgb, var(--card) 75%, transparent) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background-color: color-mix(in srgb, var(--card) 85%, transparent) !important;
   border-color: color-mix(in srgb, var(--border) 60%, transparent) !important;
 }
 
 /* Dialogs, alerts, popups, and dropdown menus */
 html[data-wallpaper-active="true"] [data-slot="dialog-popup"],
 html[data-wallpaper-active="true"] [data-slot="alert-dialog-popup"] {
-  background-color: color-mix(in srgb, var(--popover) 85%, transparent) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background-color: color-mix(in srgb, var(--popover) 88%, transparent) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 12px 40px -8px rgb(0 0 0 / 60%);
 }
 
 html[data-wallpaper-active="true"] [data-slot="popover-content"],
 html[data-wallpaper-active="true"] [data-slot="tooltip-popup"],
 html[data-wallpaper-active="true"] [data-slot="select-popup"] {
-  background-color: color-mix(in srgb, var(--popover) 90%, transparent) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background-color: color-mix(in srgb, var(--popover) 92%, transparent) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* Timeline minimap prompt picker readability over wallpaper */

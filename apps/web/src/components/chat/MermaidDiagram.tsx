@@ -220,6 +220,18 @@ function diagramImageUrl(svg: SVGSVGElement): string {
   return expandedImageUrl;
 }
 
+const MAX_CACHED_MERMAID_SVGS = 64;
+const renderedMermaidSvgCache = new Map<string, string>();
+
+function rememberMermaidSvg(source: string, html: string): void {
+  renderedMermaidSvgCache.delete(source);
+  if (renderedMermaidSvgCache.size >= MAX_CACHED_MERMAID_SVGS) {
+    const oldest = renderedMermaidSvgCache.keys().next().value;
+    if (oldest !== undefined) renderedMermaidSvgCache.delete(oldest);
+  }
+  renderedMermaidSvgCache.set(source, html);
+}
+
 export function MermaidDiagram({
   source,
   onExpand,
@@ -231,14 +243,22 @@ export function MermaidDiagram({
   const [, setAttempt] = useState(0);
   const [renderError, setRenderError] = useState<string | null>(null);
   const trimmedSource = source.trim();
-  const core = use(loadCore());
-  const type = core.status === "loaded" ? detectDiagramType(core.pele, trimmedSource) : null;
-  const load = core.status === "loaded" && type ? use(loadDiagramType(core.pele, type)) : core;
-  const math = trimmedSource.includes("$$") ? use(loadMath()) : null;
+  const cachedSvgHtml = renderedMermaidSvgCache.get(trimmedSource) ?? null;
+  const core = cachedSvgHtml === null ? use(loadCore()) : null;
+  const type = core?.status === "loaded" ? detectDiagramType(core.pele, trimmedSource) : null;
+  const load = core?.status === "loaded" && type ? use(loadDiagramType(core.pele, type)) : core;
+  const math = cachedSvgHtml === null && trimmedSource.includes("$$") ? use(loadMath()) : null;
 
   // Re-created, and so remounted, whenever the renderer, math support or source changes.
   const mountDiagram = (container: HTMLSpanElement) => {
-    if (load.status !== "loaded") return;
+    if (cachedSvgHtml !== null) {
+      container.innerHTML = cachedSvgHtml;
+      setRenderError(null);
+      return () => {
+        container.innerHTML = "";
+      };
+    }
+    if (!load || load.status !== "loaded") return;
     const mounted = load.pele.mount(container, trimmedSource, {
       links: false,
       images: false,
@@ -246,7 +266,12 @@ export function MermaidDiagram({
       // Keep the author's direction; a wide diagram scales down to fit instead of turning vertical.
       autoDirection: false,
       ...(math ? { math, sanitize: sanitizeMathDiagramSvg } : { sanitize: sanitizeDiagramSvg }),
-      onRender: () => setRenderError(null),
+      onRender: () => {
+        setRenderError(null);
+        if (container.innerHTML.length > 0) {
+          rememberMermaidSvg(trimmedSource, container.innerHTML);
+        }
+      },
       onError: (error) =>
         setRenderError(
           error instanceof Error ? error.message : gt`The diagram could not be rendered.`,
@@ -255,13 +280,13 @@ export function MermaidDiagram({
     return () => mounted.destroy();
   };
 
-  if (load.status === "failed") {
+  if (load?.status === "failed") {
     return (
       <DiagramError
         message={gt`The diagram renderer failed to load.`}
         source={source}
         onRetry={() => {
-          if (core.status === "failed") coreLoad = null;
+          if (core?.status === "failed") coreLoad = null;
           if (type) diagramLoads.delete(type);
           setAttempt((attempt) => attempt + 1);
         }}

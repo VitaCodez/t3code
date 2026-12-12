@@ -24,7 +24,7 @@ import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import { WorkLogBlock } from "./WorkLog";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
-import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
+import { deriveTimelineMinimapItems, type TimelineMinimapItem } from "./timelineMinimapItems";
 import {
   type EnvironmentId,
   type MessageId,
@@ -116,7 +116,7 @@ import { type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
-import { TimelineMinimap } from "./TimelineMinimap";
+import { createTimelineMinimapScrollStore, TimelineMinimap } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
   type TimelineRowActivityState,
@@ -780,17 +780,21 @@ const ConversationTimeline = memo(function ConversationTimeline({
       : -1;
   const restoringAlwaysRender =
     restoringThreadPosition && restoreRowIndex >= 0 ? { indices: [restoreRowIndex] } : undefined;
-  const showsEmptyState =
+  const isListEmpty =
     rows.length === 0 &&
     unmatchedPendingApprovals.length === 0 &&
     !isWorking &&
     parentThreadLink === null &&
     historyControls === undefined &&
     footer === null;
+  // Keep LegendList mounted while loading a cold thread so rows paint immediately without a remount bootstrap delay.
+  const showsLoadingEmptyState = isListEmpty && hideEmptyPlaceholder;
+  const showsEmptyState = isListEmpty && !hideEmptyPlaceholder;
+  const listOpeningIdentity = showsLoadingEmptyState ? "__loading__" : listIdentityKey;
   const [listOpening, setListOpening] = useState<TimelineListOpening>(() =>
-    nextListOpening({ mounted: false }, !showsEmptyState, listIdentityKey),
+    nextListOpening({ mounted: false }, !showsEmptyState, listOpeningIdentity),
   );
-  const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey);
+  const nextOpening = nextListOpening(listOpening, !showsEmptyState, listOpeningIdentity);
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
@@ -885,8 +889,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
         };
   const [minimapHitStrip, setMinimapHitStrip] = useState({ left: 0, width: 0 });
-  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(null);
-  const [minimapAtEnd, setMinimapAtEnd] = useState(false);
+  const [minimapScrollStore] = useState(createTimelineMinimapScrollStore);
   const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
     if (anchorMessageId !== null && info.anchorIndex !== undefined) {
       onAnchorReady(anchorMessageId, info.anchorIndex);
@@ -969,11 +972,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       visibleEnd: currentRange.end,
       rowIndices: minimapRowIndices,
     });
-    setMinimapCurrentIndex((current) =>
-      current === nextCurrentIndex ? current : nextCurrentIndex,
-    );
     // The exact bottom, not the follow re-arm zone: Next can still scroll inside that zone.
-    setMinimapAtEnd(
+    minimapScrollStore.update(
+      nextCurrentIndex,
       viewport !== undefined &&
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
     );
@@ -1124,13 +1125,39 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const dispatchHistoryAutoLoadStable = useStableCallback(dispatchHistoryAutoLoad);
 
   const scrollMeasureFrameRef = useRef<number | null>(null);
+  const rememberPositionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRememberFollowRef = useRef(false);
+  const flushRememberedPosition = useStableCallback((_identity: string) => {
+    if (rememberPositionTimerRef.current !== null) {
+      clearTimeout(rememberPositionTimerRef.current);
+      rememberPositionTimerRef.current = null;
+    }
+    rememberPosition(pendingRememberFollowRef.current);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flushes any debounced timeline scroll position snapshot before thread switch or unmount
+  useEffect(
+    () => () => flushRememberedPosition(listIdentityKey),
+    [listIdentityKey, flushRememberedPosition],
+  );
   const measureScroll = useStableCallback(() => {
-    if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
-    const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
+    const state = listRef.current?.getState?.();
+    if (restoringThreadPosition || state?.data !== rows) return;
+    const isAtEnd = resolveTimelineIsAtEnd(state);
     if (isAtEnd !== undefined && !citationPositioning) {
       onIsAtEndChange(isAtEnd);
     }
-    scheduleMinimapRefresh();
+    pendingRememberFollowRef.current = liveFollowEnabled && !anchoredEndSpace;
+    if (rememberPositionTimerRef.current !== null) clearTimeout(rememberPositionTimerRef.current);
+    rememberPositionTimerRef.current = setTimeout(() => {
+      rememberPositionTimerRef.current = null;
+      rememberPosition(pendingRememberFollowRef.current);
+    }, 180);
+    // Run minimap update in this same animation frame instead of chaining a second rAF.
+    if (minimapRefreshFrameRef.current !== null) {
+      cancelAnimationFrame(minimapRefreshFrameRef.current);
+      minimapRefreshFrameRef.current = null;
+    }
+    refreshMinimap();
     if (historyControls !== undefined || historyAutoLoadRef.current.phase !== "idle") {
       dispatchHistoryAutoLoad("scroll");
     }
@@ -1601,7 +1628,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
         onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
       >
         <div
-          ref={observeLaneWidth}
           // An HTML preview can run wider than this lane, which stays the chat column's width.
           className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
           data-timeline-root="true"
@@ -1644,10 +1670,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
     </TimelineListFooter>
   );
 
-  const forwardMinimapWheel = (event: WheelEvent) => {
+  const forwardMinimapWheel = useStableCallback((event: WheelEvent) => {
     const scrollNode = listRef.current?.getScrollableNode();
     if (scrollNode) forwardWheelToTimeline(event, scrollNode);
-  };
+  });
+  const handleMinimapSelect = useStableCallback((item: TimelineMinimapItem) => {
+    navigateTimeline();
+    void listRef.current?.scrollToIndex({
+      index: item.rowIndex,
+      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+    });
+  });
 
   if (showsEmptyState) {
     return (
@@ -1683,9 +1717,23 @@ const ConversationTimeline = memo(function ConversationTimeline({
             ref={attachTimelineViewportElement}
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
+            data-timeline-loading={showsLoadingEmptyState ? "true" : undefined}
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
+            {/* Single invisible lane probe avoids registering a ResizeObserver on every mounted row. */}
+            <div
+              aria-hidden="true"
+              className="messages-timeline-row-frame pointer-events-none invisible absolute inset-x-0 top-0 h-0"
+            >
+              <div ref={observeLaneWidth} className="chat-content-lane" />
+            </div>
+            {topFadeEnabled ? (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 z-10 h-(--workspace-titlebar-scroll-fade-height) bg-linear-to-b from-background to-transparent [[data-wallpaper-active=true]_&]:hidden"
+              />
+            ) : null}
             <LegendList<MessagesTimelineRow>
               ref={setTimelineList}
               data={rows}
@@ -1694,6 +1742,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               getItemType={getItemType}
               renderItem={renderItem}
               estimatedItemSize={90}
+              drawDistance={450}
               initialScrollAtEnd={
                 !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
               }
@@ -1730,10 +1779,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
               data-workspace-focus-default
               // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
               showsHorizontalScrollIndicator={false}
-              className={cn(
-                "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
-                topFadeEnabled && "topbar-scroll-fade",
-              )}
+              className="messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]"
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}
             />
@@ -1741,18 +1787,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
               items={minimapItems}
               hasPersistentGutter={minimapHasPersistentGutter}
               hitStrip={minimapHitStrip}
-              currentIndex={minimapCurrentIndex}
-              atEnd={minimapAtEnd}
+              scrollStore={minimapScrollStore}
               stripMap={minimapStripMap}
               onWheel={forwardMinimapWheel}
-              onSelect={(item) => {
-                navigateTimeline();
-                void listRef.current?.scrollToIndex({
-                  index: item.rowIndex,
-                  animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                  viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                });
-              }}
+              onSelect={handleMinimapSelect}
             />
           </TooltipScrollDismissArea>
         </TimelineRowActivityCtx>

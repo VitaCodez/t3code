@@ -4,6 +4,7 @@ type ResizeCallback = (entries: readonly ResizeObserverEntry[]) => void;
 
 interface Subscription {
   readonly callback: ResizeCallback;
+  readonly sync: boolean;
   active: boolean;
 }
 
@@ -15,6 +16,17 @@ interface Target {
 
 let observer: ResizeObserver | null = null;
 const targets = new Map<Element, Target>();
+
+function runBatch(subscription: Subscription, batch: readonly ResizeObserverEntry[]) {
+  if (!subscription.active) return;
+  try {
+    subscription.callback(batch);
+  } catch (error) {
+    queueMicrotask(() => {
+      throw error;
+    });
+  }
+}
 
 function deliver(entries: readonly ResizeObserverEntry[]) {
   const batches = new Map<Subscription, ResizeObserverEntry[]>();
@@ -41,28 +53,32 @@ function deliver(entries: readonly ResizeObserverEntry[]) {
     }
   }
   if (batches.size === 0) return;
-  flushSync(() => {
-    for (const [subscription, batch] of batches) {
-      if (!subscription.active) continue;
-      try {
-        subscription.callback(batch);
-      } catch (error) {
-        queueMicrotask(() => {
-          throw error;
-        });
-      }
+  const syncBatches: Array<[Subscription, ResizeObserverEntry[]]> = [];
+  for (const [subscription, batch] of batches) {
+    if (subscription.sync) {
+      syncBatches.push([subscription, batch]);
+    } else {
+      runBatch(subscription, batch);
     }
-  });
+  }
+  if (syncBatches.length > 0) {
+    flushSync(() => {
+      for (const [subscription, batch] of syncBatches) {
+        runBatch(subscription, batch);
+      }
+    });
+  }
 }
 
-/** Flushes callbacks together before paint; ordinary React updates would leave a stale frame. */
+/** Shares one ResizeObserver across subscribers; pass `{ sync: true }` only when pre-paint flushSync is required. */
 export function observeResize(
   elements: Element | readonly Element[],
   callback: ResizeCallback,
+  options?: { readonly sync?: boolean },
 ): () => void {
   if (typeof ResizeObserver === "undefined") return () => {};
   const shared = (observer ??= new ResizeObserver(deliver));
-  const subscription: Subscription = { callback, active: true };
+  const subscription: Subscription = { callback, sync: options?.sync === true, active: true };
   const observed: readonly Element[] = Array.isArray(elements) ? elements : [elements as Element];
   for (const element of observed) {
     const target = targets.get(element);

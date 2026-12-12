@@ -1,5 +1,5 @@
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
-import { useRef, useState, type MouseEvent } from "react";
+import { memo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
@@ -33,11 +33,38 @@ function onMouseButtonsReleased(onRelease: () => void): () => void {
   return stop;
 }
 
-export function TimelineMinimap({
+export interface TimelineMinimapScrollState {
+  readonly currentIndex: number | null;
+  readonly atEnd: boolean;
+}
+
+export interface TimelineMinimapScrollStore {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => TimelineMinimapScrollState;
+  readonly update: (nextCurrentIndex: number | null, nextAtEnd: boolean) => void;
+}
+
+export function createTimelineMinimapScrollStore(): TimelineMinimapScrollStore {
+  let snapshot: TimelineMinimapScrollState = { currentIndex: null, atEnd: false };
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+    update: (nextCurrentIndex, nextAtEnd) => {
+      if (snapshot.currentIndex === nextCurrentIndex && snapshot.atEnd === nextAtEnd) return;
+      snapshot = { currentIndex: nextCurrentIndex, atEnd: nextAtEnd };
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+export const TimelineMinimap = memo(function TimelineMinimap({
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
-  currentIndex,
-  atEnd,
+  scrollStore,
   items,
   stripMap,
   onWheel,
@@ -45,13 +72,17 @@ export function TimelineMinimap({
 }: {
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
-  currentIndex: number | null;
-  atEnd: boolean;
+  scrollStore: TimelineMinimapScrollStore;
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
   onWheel: (event: WheelEvent) => void;
   onSelect: (item: TimelineMinimapItem) => void;
 }) {
+  const { currentIndex, atEnd } = useSyncExternalStore(
+    scrollStore.subscribe,
+    scrollStore.getSnapshot,
+    scrollStore.getSnapshot,
+  );
   const gt = useGT();
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const wheelTargetRef = (node: HTMLDivElement | null) => {
@@ -61,10 +92,17 @@ export function TimelineMinimap({
   };
 
   const [railHeight, setRailHeight] = useState(0);
+  const cachedRailRectRef = useRef<{ top: number; height: number } | null>(null);
   const railRef = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    setRailHeight(node.getBoundingClientRect().height);
+    if (!node) {
+      cachedRailRectRef.current = null;
+      return;
+    }
+    const rect = node.getBoundingClientRect();
+    cachedRailRectRef.current = { top: rect.top, height: rect.height };
+    setRailHeight(rect.height);
     return observeResize(node, ([entry]) => {
+      cachedRailRectRef.current = null;
       if (entry) setRailHeight(entry.contentRect.height);
     });
   };
@@ -102,8 +140,13 @@ export function TimelineMinimap({
       ? null
       : resolveTimelineMinimapMarkIndex(resolvedActiveIndex, items.length, markCount);
 
-  const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
+  const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>, refreshRect = false) => {
+    let rect = refreshRect ? null : cachedRailRectRef.current;
+    if (rect === null) {
+      const measured = event.currentTarget.getBoundingClientRect();
+      rect = { top: measured.top, height: measured.height };
+      cachedRailRectRef.current = rect;
+    }
     return resolveTimelineMinimapIndexFromPointer({
       itemCount: items.length,
       railTop: rect.top,
@@ -178,7 +221,7 @@ export function TimelineMinimap({
             className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             onBlur={() => setActiveIndex(null)}
             onClick={(event) => {
-              const nextIndex = resolveActiveIndexFromPointer(event);
+              const nextIndex = resolveActiveIndexFromPointer(event, true);
               const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
               if (selectedItem) {
                 onSelect(selectedItem);
@@ -214,7 +257,14 @@ export function TimelineMinimap({
                 }
               }
             }}
-            onMouseLeave={() => setActiveIndex(null)}
+            onMouseEnter={(event) => {
+              const measured = event.currentTarget.getBoundingClientRect();
+              cachedRailRectRef.current = { top: measured.top, height: measured.height };
+            }}
+            onMouseLeave={() => {
+              cachedRailRectRef.current = null;
+              setActiveIndex(null);
+            }}
             onMouseMove={(event) => {
               if (event.buttons !== 0 && !pressedOnStripRef.current) return;
               updateActiveIndexFromPointer(event);
@@ -266,7 +316,7 @@ export function TimelineMinimap({
                 className="pointer-events-none absolute left-8 w-80 -translate-y-1/2"
                 style={{ top: `${activeTopPercent}%` }}
               >
-                <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
+                <span className="block rounded-xl border border-border/80 bg-popover p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
                   <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium leading-5">
                     {activeItem.userText ?? <T>User message</T>}
                   </span>
@@ -298,7 +348,7 @@ export function TimelineMinimap({
       </div>
     </div>
   );
-}
+});
 
 function TimelineMinimapNavigationButton({
   direction,

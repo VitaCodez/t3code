@@ -18,7 +18,7 @@ interface MarkdownRendererOptions {
 // Elements are immutable, so a remount (a thread switch, a row scrolled back into view)
 // reuses one instead of parsing again. Parsing is most of the cost of rendering markdown.
 // An element and the hast it keeps hold about 20 bytes per source character, so ~10 MB.
-const MAX_CACHED_CHARS = 500_000;
+const MAX_CACHED_CHARS = 2_000_000;
 interface Rendered {
   readonly tree: Root;
   element?: ReactElement;
