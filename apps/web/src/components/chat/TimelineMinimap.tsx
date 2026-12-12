@@ -162,7 +162,7 @@ export const TimelineMinimap = memo(function TimelineMinimap({
 
   const moveActiveIndex = (delta: number) => {
     setActiveIndex((current) => {
-      const base = current ?? 0;
+      const base = current ?? resolvedCurrentIndex ?? 0;
       return Math.max(0, Math.min(items.length - 1, base + delta));
     });
   };
