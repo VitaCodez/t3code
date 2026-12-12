@@ -57,7 +57,10 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useUiStateStore } from "../uiStateStore";
 import { configureClientTracing } from "../observability/clientTracing";
-import { resolveInitialServerAuthGateState } from "../environments/primary";
+import {
+  peekResolvedServerAuthGateState,
+  resolveInitialServerAuthGateState,
+} from "../environments/primary";
 import { GUEST_PAGE_PATH } from "../guestPage";
 import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
@@ -70,8 +73,36 @@ import { getDesktopSnapShotBridge } from "../lib/desktopSnapShot";
 import { isChunkLoadError } from "../lib/chunkReloadGuard";
 import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
 
+let clientTracingRequested = false;
+
+function ensureClientTracingConfigured(): void {
+  if (clientTracingRequested) return;
+  clientTracingRequested = true;
+  void configureClientTracing();
+}
+
+function finalizeAuthenticatedBeforeLoad(
+  authGateState: Awaited<ReturnType<typeof resolveInitialServerAuthGateState>>,
+  pathname: string,
+) {
+  if (authGateState.status === "authenticated") {
+    ensureClientTracingConfigured();
+  }
+  if (
+    authGateState.status === "authenticated" &&
+    getDesktopSnapShotBridge() &&
+    shouldResumeSnapShotSetupOnStartup() &&
+    pathname !== "/settings/snap-shot"
+  ) {
+    throw redirect({ to: "/settings/snap-shot", replace: true });
+  }
+  return {
+    authGateState,
+  };
+}
+
 export const Route = createRootRoute({
-  beforeLoad: async ({ location }) => {
+  beforeLoad: ({ location }) => {
     // Guest links open on the owner's tunnel host in a browser with no T3 session, and must
     // not trigger pairing or an environment connection.
     if (location.pathname === GUEST_PAGE_PATH) {
@@ -82,7 +113,8 @@ export const Route = createRootRoute({
       };
     }
 
-    if (location.pathname === "/pair" && hasHostedPairingRequest(new URL(window.location.href))) {
+    const currentUrl = new URL(window.location.href);
+    if (location.pathname === "/pair" && hasHostedPairingRequest(currentUrl)) {
       return {
         authGateState: {
           status: "hosted-pairing",
@@ -90,7 +122,7 @@ export const Route = createRootRoute({
       };
     }
 
-    if (isLocalEnvironmentDisabled() || isHostedStaticApp(new URL(window.location.href))) {
+    if (isLocalEnvironmentDisabled() || isHostedStaticApp(currentUrl)) {
       return {
         authGateState: {
           status: "hosted-static",
@@ -98,22 +130,15 @@ export const Route = createRootRoute({
       };
     }
 
-    const authGateState = await resolveInitialServerAuthGateState();
-    if (authGateState.status === "authenticated") {
-      // Idempotent, so every navigation can ask for it.
-      void configureClientTracing();
+    // Return synchronously once authenticated so thread switches skip async router microtasks.
+    const cachedAuth = peekResolvedServerAuthGateState();
+    if (cachedAuth !== null) {
+      return finalizeAuthenticatedBeforeLoad(cachedAuth, location.pathname);
     }
-    if (
-      authGateState.status === "authenticated" &&
-      getDesktopSnapShotBridge() &&
-      shouldResumeSnapShotSetupOnStartup() &&
-      location.pathname !== "/settings/snap-shot"
-    ) {
-      throw redirect({ to: "/settings/snap-shot", replace: true });
-    }
-    return {
-      authGateState,
-    };
+
+    return resolveInitialServerAuthGateState().then((authGateState) =>
+      finalizeAuthenticatedBeforeLoad(authGateState, location.pathname),
+    );
   },
   component: RootRouteView,
   errorComponent: RootRouteErrorView,
@@ -162,27 +187,39 @@ function RootRouteView() {
   );
 }
 
-function RootRouteBranch() {
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const { authGateState } = Route.useRouteContext();
-  const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
-  // A sync IPC read; the setting only changes across a relaunch.
-  const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
-  // Once true, stays true: a visit to /welcome means the bootstrap already chose a route.
-  const [returningFromWelcome, setReturningFromWelcome] = useState(pathname === "/welcome");
-  if (pathname === "/welcome" && !returningFromWelcome) setReturningFromWelcome(true);
-  const hostedPromptLinkLanding = useHostedPromptLinkLanding(
-    authGateState.status === "hosted-static",
-  );
+type RootBranchKind = "guest" | "bare" | "welcome" | "app";
 
-  if (pathname === GUEST_PAGE_PATH) return <Outlet />;
-
+function resolveRootBranchKind(pathname: string): RootBranchKind {
+  if (pathname === GUEST_PAGE_PATH) return "guest";
   if (
     pathname === "/pair" ||
     pathname === "/connect" ||
     pathname === "/connect-agent" ||
     pathname === "/approve-agent"
   ) {
+    return "bare";
+  }
+  if (pathname === "/welcome") return "welcome";
+  return "app";
+}
+
+function RootRouteBranch() {
+  // Select the coarse branch kind so switching between chat threads never re-renders the shell.
+  const branchKind = useLocation({
+    select: (location) => resolveRootBranchKind(location.pathname),
+  });
+  const { authGateState } = Route.useRouteContext();
+  const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
+  // A sync IPC read; the setting only changes across a relaunch.
+  const [localEnvironmentDisabled] = useState(isLocalEnvironmentDisabled);
+  // Once true, stays true: a visit to /welcome means the bootstrap already chose a route.
+  const [returningFromWelcome, setReturningFromWelcome] = useState(branchKind === "welcome");
+  if (branchKind === "welcome" && !returningFromWelcome) setReturningFromWelcome(true);
+  const hostedPromptLinkLanding = useHostedPromptLinkLanding(
+    authGateState.status === "hosted-static",
+  );
+
+  if (branchKind === "guest" || branchKind === "bare") {
     return <Outlet />;
   }
 
@@ -191,7 +228,7 @@ function RootRouteBranch() {
     return hostedPromptLinkLanding;
   }
 
-  const isWelcome = pathname === "/welcome";
+  const isWelcome = branchKind === "welcome";
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
     return <Outlet />;
   }
@@ -444,11 +481,10 @@ function EventRouter({
   readonly skipInitialBootstrapNavigation: boolean;
 }) {
   const navigate = useNavigate();
-  const pathname = useLocation({ select: (loc) => loc.pathname });
+  const router = useRouter();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const serverConfig = useAtomValue(primaryServerConfigAtom);
   const serverWelcome = useAtomValue(primaryServerWelcomeAtom);
-  const readPathname = useEffectEvent(() => pathname);
   const handledBootstrapThreadIdRef = useRef<string | null>(null);
   const skipInitialBootstrapNavigationRef = useRef(skipInitialBootstrapNavigation);
 
@@ -474,7 +510,7 @@ function EventRouter({
         );
       useUiStateStore.getState().setProjectExpanded(bootstrapProjectKey, true);
 
-      if (readPathname() !== "/") {
+      if (router.state.location.pathname !== "/") {
         return;
       }
       if (skipInitialBootstrapNavigationRef.current) {

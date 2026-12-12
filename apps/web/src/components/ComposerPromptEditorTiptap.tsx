@@ -1222,9 +1222,11 @@ function ComposerPromptEditorTiptapInner(
     onSubmitAndSend: onCitationSubmitAndSend ?? (() => false),
   };
 
+  const hasNonEmptyHistoryRef = useRef(false);
   const handleEditorChange = (updated: TiptapEditor, transaction: Transaction) => {
     if (lastHandledTransactionRef.current === transaction) return;
     lastHandledTransactionRef.current = transaction;
+    if (transaction.docChanged) hasNonEmptyHistoryRef.current = true;
     const map = serializeEditorDoc(updated.state.doc);
     const contextIds = literalText ? [] : [...map.contextIds];
     const { from, to } = updated.state.selection;
@@ -1681,6 +1683,20 @@ function ComposerPromptEditorTiptapInner(
             });
           }
           if (!handler) return false;
+          // Plain unmodified keys (letters, backspace, delete, etc.) never trigger composer commands.
+          if (
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            event.key !== "Enter" &&
+            event.key !== "Tab" &&
+            event.key !== "Escape" &&
+            event.key !== "ArrowUp" &&
+            event.key !== "ArrowDown" &&
+            event.key !== "ArrowRight"
+          ) {
+            return false;
+          }
           const handled = handler(event.key, event);
           if (handled) {
             event.preventDefault();
@@ -1846,10 +1862,23 @@ function ComposerPromptEditorTiptapInner(
     }
   }, [disabled, editor]);
 
+  const lastEditorAttributesRef = useRef<Record<string, string> | null>(null);
   // Push attributes before layout measurements; Tiptap updates them later in a passive effect.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes DOM attributes into the ProseMirror view before layout measurements read them
   useLayoutEffect(() => {
     if (!editor?.isInitialized) return;
+    const previous = lastEditorAttributesRef.current;
+    const nextEntries = Object.entries(editorAttributes);
+    if (previous !== null) {
+      const prevKeys = Object.keys(previous);
+      if (
+        prevKeys.length === nextEntries.length &&
+        nextEntries.every(([key, attrValue]) => previous[key] === attrValue)
+      ) {
+        return;
+      }
+    }
+    lastEditorAttributesRef.current = Object.fromEntries(nextEntries);
     editor.view.setProps({ attributes: editorAttributes });
   }, [editor, editorAttributes]);
 
@@ -1958,7 +1987,8 @@ function ComposerPromptEditorTiptapInner(
       // after it.
       const setAside = draftSetAsideRef.current;
       draftSetAsideRef.current = null;
-      if (draftKey === questionAnswerKey(previousDraftKey)) {
+      const isEnteringQuestionAnswer = draftKey === questionAnswerKey(previousDraftKey);
+      if (isEnteringQuestionAnswer) {
         saveCitationDraft(editor, previousSnapshot.value, previousDraftKey, true);
         draftSetAsideRef.current = { key: previousDraftKey, state: editor.state };
       }
@@ -1966,6 +1996,18 @@ function ComposerPromptEditorTiptapInner(
       saveCitationDraft(editor, previousSnapshot.value, previousDraftKey);
       const restoresDraft =
         setAside?.key === draftKey && serializeEditorDoc(setAside.state.doc).value === value;
+      // Fast-path switching between two empty drafts when the editor already holds a pristine empty doc.
+      if (
+        !isEnteringQuestionAnswer &&
+        !restoresDraft &&
+        value.length === 0 &&
+        previousSnapshot.value.length === 0 &&
+        !hasNonEmptyHistoryRef.current &&
+        editor.isEmpty
+      ) {
+        isApplyingControlledUpdateRef.current = false;
+        return;
+      }
       editor.view.updateState(
         restoresDraft
           ? setAside.state.reconfigure({ plugins: editor.state.plugins })
@@ -1980,6 +2022,7 @@ function ComposerPromptEditorTiptapInner(
               plugins: editor.state.plugins,
             }),
       );
+      hasNonEmptyHistoryRef.current = restoresDraft || value.length > 0;
       if (restoresDraft) {
         // Answer edits were the last ones grouped, so the draft's next edit must start its own step.
         editor.view.dispatch(closeHistory(editor.state.tr));
@@ -2000,6 +2043,7 @@ function ComposerPromptEditorTiptapInner(
           plugins: editor.state.plugins,
         }),
       );
+      hasNonEmptyHistoryRef.current = true;
     } else if (previousSnapshot.value !== value) {
       saveCitationDraft(editor, previousSnapshot.value, draftKey);
       editor.commands.setContent(
@@ -2008,17 +2052,20 @@ function ComposerPromptEditorTiptapInner(
           emitUpdate: false,
         },
       );
+      hasNonEmptyHistoryRef.current = true;
     }
-    selectMarkdownOffset(editor, value, normalizedExpandedCursor);
-    const map = serializeEditorDoc(editor.state.doc);
+    if (value.length > 0) {
+      selectMarkdownOffset(editor, value, normalizedExpandedCursor);
+    }
     if (isFocused) scrollTiptapCaretIntoView(editor);
     // A redraw later in this commit drops the editor's scroll offset, so reveal on the next frame.
-    else if (initialSelection) {
+    else if (initialSelection && value.length > 0) {
       window.requestAnimationFrame(() => {
         if (!editor.isDestroyed) revealCaretInEditor(editor);
       });
     }
     if (pendingCitation) {
+      const map = serializeEditorDoc(editor.state.doc);
       citationRequestRef.current = null;
       const target = map.runs.find(
         (run) =>

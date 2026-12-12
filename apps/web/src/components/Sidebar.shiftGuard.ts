@@ -1,6 +1,6 @@
 // How long a row the list just moved ignores presses. A click that was already
 // on its way when the row slid under the pointer lands within this window.
-const MOVED_ROW_PRESS_DELAY_MS = 500;
+const MOVED_ROW_PRESS_DELAY_MS = 200;
 // Moves this soon after the user's own press or key are theirs, such as the next
 // row sliding up after Settle. Same window as Cumulative Layout Shift's
 // hadRecentInput.

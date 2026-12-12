@@ -234,7 +234,14 @@ function startDocumentTitle(router: AppRouter): void {
  * can swap the root between the bare outlet and the shell at the same address.
  */
 function startBrowserChromeThemeSync(router: AppRouter): void {
-  const resync = () => window.requestAnimationFrame(syncBrowserChromeTheme);
+  let frame: number | null = null;
+  const resync = () => {
+    if (frame !== null) return;
+    frame = window.requestAnimationFrame(() => {
+      frame = null;
+      syncBrowserChromeTheme();
+    });
+  };
   router.subscribe("onRendered", resync);
   router.subscribe("onResolved", resync);
 }

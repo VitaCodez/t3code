@@ -357,6 +357,20 @@ export async function submitServerAuthCredential(credential: string): Promise<vo
   stripPairingTokenFromUrl();
 }
 
+export function peekResolvedServerAuthGateState(): ServerAuthGateState | null {
+  if (
+    resolvedAuthenticatedGateState?.status !== "authenticated" ||
+    explicitPairingRequested ||
+    bootstrapPromise !== null
+  ) {
+    return null;
+  }
+  if (window.location.pathname.replace(/\/+$/, "") === "/pair" || peekPairingTokenFromUrl()) {
+    return null;
+  }
+  return resolvedAuthenticatedGateState;
+}
+
 export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGateState> {
   // Preserve explicit grant replacement across the auth-gate reload triggered by token removal.
   if (window.location.pathname.replace(/\/+$/, "") !== "/pair") {

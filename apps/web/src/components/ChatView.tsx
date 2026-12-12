@@ -560,6 +560,25 @@ function createPromptHistoryReader(input: {
   };
 }
 
+function observeComposerOverlayResize(
+  composerOverlayElement: HTMLElement,
+  isDraftHeroState: boolean,
+  onHeight: (height: number) => void,
+): () => void {
+  const updateHeight = () => {
+    onHeight(composerOverlayElement.getBoundingClientRect().height);
+  };
+  updateHeight();
+  // The hero overlay fills the pane, so the composer's own growth only shows on its stack.
+  const stack = isDraftHeroState
+    ? composerOverlayElement.querySelector<HTMLElement>('[data-chat-composer-stack="true"]')
+    : null;
+  return observeResize(
+    stack ? [composerOverlayElement, stack] : composerOverlayElement,
+    updateHeight,
+  );
+}
+
 export default function ChatView(props: ChatViewProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -2577,9 +2596,14 @@ export default function ChatView(props: ChatViewProps) {
         currentGitBranch: gitStatusQuery.data?.refName ?? null,
       })
     : null;
+  const lastOverlayThreadKeyRef = useRef<string | null>(activeThreadKey);
   const publishComposerOverlayHeight = (height: number) => {
     const nextHeight = Math.ceil(height);
     if (nextHeight <= 0) return;
+    if (lastOverlayThreadKeyRef.current !== activeThreadKey) {
+      lastOverlayThreadKeyRef.current = activeThreadKey;
+      composerExpandedHeightRef.current = 0;
+    }
     if (composerTimelineInsetRef.current !== nextHeight) {
       composerTimelineInsetRef.current = nextHeight;
       setComposerTimelineInset(nextHeight);
@@ -2623,37 +2647,14 @@ export default function ChatView(props: ChatViewProps) {
     setScrollToEndClearance(clearance);
   };
   const publishComposerOverlayHeightStable = useStableCallback(publishComposerOverlayHeight);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the composer overlay element before paint for a new thread or composer mount
-  useLayoutEffect(() => {
-    if (!composerOverlayElement) return;
-    composerTimelineInsetRef.current = 0;
-    composerReservedHeightRef.current = 0;
-    composerExpandedHeightRef.current = 0;
-    publishComposerOverlayHeightStable(composerOverlayElement.getBoundingClientRect().height);
-  }, [
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A thread switch or a composer mount/unmount must re-measure the overlay for the new timeline.
-    activeThreadKey,
-    composerMounted,
-    composerOverlayElement,
-    publishComposerOverlayHeightStable,
-  ]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the composer overlay element's size before paint and publishes its height
   useLayoutEffect(() => {
     if (!composerOverlayElement) return;
-
-    const updateHeight = () => {
-      publishComposerOverlayHeightStable(composerOverlayElement.getBoundingClientRect().height);
-    };
-
-    updateHeight();
-    // The hero overlay fills the pane, so the composer's own growth only shows on its stack.
-    const stack = isDraftHeroState
-      ? composerOverlayElement.querySelector<HTMLElement>('[data-chat-composer-stack="true"]')
-      : null;
-    return observeResize(
-      stack ? [composerOverlayElement, stack] : composerOverlayElement,
-      updateHeight,
+    return observeComposerOverlayResize(
+      composerOverlayElement,
+      isDraftHeroState,
+      publishComposerOverlayHeightStable,
     );
   }, [
     composerOverlayElement,

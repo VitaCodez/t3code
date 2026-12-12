@@ -51,7 +51,7 @@ class InvalidThreadCache extends Schema.TaggedError<InvalidThreadCache>()(
 
 const decodeCompatible = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
-    Schema.Union([StoredCompactThreadSnapshot, StoredOrchestrationThreadSnapshot]),
+    Schema.Union([StoredOrchestrationThreadSnapshot, StoredCompactThreadSnapshot]),
   ),
 );
 
