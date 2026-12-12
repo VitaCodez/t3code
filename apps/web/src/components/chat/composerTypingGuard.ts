@@ -1,4 +1,4 @@
-export const COMPOSER_TYPING_IDLE_MS = 1500;
+export const COMPOSER_TYPING_IDLE_MS = 900;
 
 export function createComposerTypingGuardState() {
   return {

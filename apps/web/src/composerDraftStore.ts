@@ -162,7 +162,7 @@ function mergeDraftRecord<V>(
 ): Record<string, V> {
   const merged = { ...stored };
   for (const key of new Set([...Object.keys(local), ...Object.keys(baseline)])) {
-    if (Equal.equals(local[key], baseline[key])) continue;
+    if (local[key] === baseline[key] || Equal.equals(local[key], baseline[key])) continue;
     const value = local[key];
     if (value === undefined) delete merged[key];
     else merged[key] = value;
@@ -177,7 +177,10 @@ function mergeComposerDraftStates(
   baseline: PersistedComposerDraftStoreState,
 ): PersistedComposerDraftStoreState {
   const pick = <K extends keyof PersistedComposerDraftStoreState>(key: K) => {
-    const value = Equal.equals(local[key], baseline[key]) ? stored[key] : local[key];
+    const value =
+      local[key] === baseline[key] || Equal.equals(local[key], baseline[key])
+        ? stored[key]
+        : local[key];
     return value === undefined ? {} : { [key]: value };
   };
   return {
@@ -233,6 +236,15 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
   COMPOSER_PERSIST_DEBOUNCE_MS,
 );
 
+let lastScheduledCapturedState: {
+  readonly draftsByThreadKey: ComposerDraftStoreState["draftsByThreadKey"];
+  readonly draftThreadsByThreadKey: ComposerDraftStoreState["draftThreadsByThreadKey"];
+  readonly logicalProjectDraftThreadKeyByLogicalProjectKey: ComposerDraftStoreState["logicalProjectDraftThreadKeyByLogicalProjectKey"];
+  readonly stickyModelSelectionByProvider: ComposerDraftStoreState["stickyModelSelectionByProvider"];
+  readonly stickyOptionsByModelByProvider: ComposerDraftStoreState["stickyOptionsByModelByProvider"];
+  readonly stickyActiveProvider: ComposerDraftStoreState["stickyActiveProvider"];
+} | null = null;
+
 const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   getItem: (name) => {
     const raw = composerDebouncedStorage.getItem(name);
@@ -241,8 +253,41 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
     }
     return JSON.parse(raw) as StorageValue<ComposerPersistState>;
   },
-  setItem: (name, value) => composerDebouncedStorage.setItem(name, value),
-  removeItem: (name) => composerDebouncedStorage.removeItem(name),
+  setItem: (name, value) => {
+    if ("capturedState" in value.state) {
+      const captured = value.state.capturedState;
+      if (
+        lastScheduledCapturedState !== null &&
+        lastScheduledCapturedState.draftsByThreadKey === captured.draftsByThreadKey &&
+        lastScheduledCapturedState.draftThreadsByThreadKey === captured.draftThreadsByThreadKey &&
+        lastScheduledCapturedState.logicalProjectDraftThreadKeyByLogicalProjectKey ===
+          captured.logicalProjectDraftThreadKeyByLogicalProjectKey &&
+        lastScheduledCapturedState.stickyModelSelectionByProvider ===
+          captured.stickyModelSelectionByProvider &&
+        lastScheduledCapturedState.stickyOptionsByModelByProvider ===
+          captured.stickyOptionsByModelByProvider &&
+        lastScheduledCapturedState.stickyActiveProvider === captured.stickyActiveProvider
+      ) {
+        return;
+      }
+      lastScheduledCapturedState = {
+        draftsByThreadKey: captured.draftsByThreadKey,
+        draftThreadsByThreadKey: captured.draftThreadsByThreadKey,
+        logicalProjectDraftThreadKeyByLogicalProjectKey:
+          captured.logicalProjectDraftThreadKeyByLogicalProjectKey,
+        stickyModelSelectionByProvider: captured.stickyModelSelectionByProvider,
+        stickyOptionsByModelByProvider: captured.stickyOptionsByModelByProvider,
+        stickyActiveProvider: captured.stickyActiveProvider,
+      };
+    } else {
+      lastScheduledCapturedState = null;
+    }
+    composerDebouncedStorage.setItem(name, value);
+  },
+  removeItem: (name) => {
+    lastScheduledCapturedState = null;
+    composerDebouncedStorage.removeItem(name);
+  },
 };
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -2427,6 +2472,109 @@ function migratePersistedComposerDraftStoreState(
   };
 }
 
+// Cache partialized per-thread objects by reference so untouched threads skip cloning and Equal.equals.
+const partializedThreadDraftCache = new WeakMap<
+  ComposerThreadDraftState,
+  DeepMutable<PersistedComposerThreadDraftState> | null
+>();
+const partializedDraftThreadCache = new WeakMap<
+  DraftThreadState,
+  DeepMutable<PersistedDraftThreadState>
+>();
+
+function partializeSingleThreadDraft(
+  draft: ComposerThreadDraftState,
+): DeepMutable<PersistedComposerThreadDraftState> | null {
+  const cached = partializedThreadDraftCache.get(draft);
+  if (cached !== undefined) return cached;
+  const hasModelData =
+    Object.keys(draft.modelSelectionByProvider).length > 0 || draft.activeProvider !== null;
+  if (
+    draft.prompt.length === 0 &&
+    draft.persistedAttachments.length === 0 &&
+    draft.files.length === 0 &&
+    draft.terminalContexts.length === 0 &&
+    draft.previewAnnotations.length === 0 &&
+    draft.reviewComments.length === 0 &&
+    draft.threadContexts.length === 0 &&
+    draft.environmentContexts.length === 0 &&
+    draft.replyTo === null &&
+    !hasModelData &&
+    draft.runtimeMode === null &&
+    draft.interactionMode === null
+  ) {
+    partializedThreadDraftCache.set(draft, null);
+    return null;
+  }
+  const persistedDraft: DeepMutable<PersistedComposerThreadDraftState> = {
+    prompt: draft.prompt,
+    attachments: draft.persistedAttachments,
+    ...(draft.files.length > 0
+      ? {
+          files: draft.files.map((file) => ({
+            id: file.id,
+            name: file.name,
+            mimeType: file.mimeType,
+            sizeBytes: file.sizeBytes,
+            ...(file.source ? { source: file.source } : {}),
+            ...(file.uploadedAttachmentId && file.uploadEnvironmentId
+              ? {
+                  attachmentId: file.uploadedAttachmentId,
+                  environmentId: file.uploadEnvironmentId,
+                }
+              : {}),
+          })),
+        }
+      : {}),
+    ...(draft.terminalContexts.length > 0
+      ? {
+          terminalContexts: draft.terminalContexts.map((context) => ({
+            id: context.id,
+            threadId: context.threadId,
+            createdAt: context.createdAt,
+            terminalId: context.terminalId,
+            terminalLabel: context.terminalLabel,
+            lineStart: context.lineStart,
+            lineEnd: context.lineEnd,
+            text: context.text,
+          })),
+        }
+      : {}),
+    ...(draft.previewAnnotations.length > 0
+      ? {
+          previewAnnotations: draft.previewAnnotations.map(
+            (annotation) => ({ ...annotation }) as DeepMutable<PreviewAnnotationPayload>,
+          ),
+        }
+      : {}),
+    ...(draft.reviewComments.length > 0
+      ? {
+          reviewComments: draft.reviewComments.map((comment) => ({ ...comment })),
+        }
+      : {}),
+    ...(draft.threadContexts.length > 0
+      ? { threadContexts: draft.threadContexts.map((record) => ({ ...record })) }
+      : {}),
+    ...(draft.environmentContexts.length > 0
+      ? { environmentContexts: draft.environmentContexts.map((record) => ({ ...record })) }
+      : {}),
+    ...(draft.replyTo
+      ? { replyTo: { ...draft.replyTo } as DeepMutable<ResponseContextRecord> }
+      : {}),
+    ...(hasModelData
+      ? {
+          modelSelectionByProvider: compactModelSelectionByProvider(draft.modelSelectionByProvider),
+          activeProvider: draft.activeProvider,
+          ...(draft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
+        }
+      : {}),
+    ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
+    ...(draft.interactionMode ? { interactionMode: draft.interactionMode } : {}),
+  };
+  partializedThreadDraftCache.set(draft, persistedDraft);
+  return persistedDraft;
+}
+
 export function partializeComposerDraftStoreState(
   state: ComposerDraftStoreState,
 ): PersistedComposerDraftStoreState {
@@ -2454,92 +2602,10 @@ export function partializeComposerDraftStoreState(
     if (state.draftThreadsByThreadKey[threadKey] !== undefined && !keptSessionKeys.has(threadKey)) {
       continue;
     }
-    const hasModelData =
-      Object.keys(draft.modelSelectionByProvider).length > 0 || draft.activeProvider !== null;
-    if (
-      draft.prompt.length === 0 &&
-      draft.persistedAttachments.length === 0 &&
-      draft.files.length === 0 &&
-      draft.terminalContexts.length === 0 &&
-      draft.previewAnnotations.length === 0 &&
-      draft.reviewComments.length === 0 &&
-      draft.threadContexts.length === 0 &&
-      draft.environmentContexts.length === 0 &&
-      draft.replyTo === null &&
-      !hasModelData &&
-      draft.runtimeMode === null &&
-      draft.interactionMode === null
-    ) {
-      continue;
+    const persistedDraft = partializeSingleThreadDraft(draft);
+    if (persistedDraft !== null) {
+      persistedDraftsByThreadKey[threadKey] = persistedDraft;
     }
-    const persistedDraft: DeepMutable<PersistedComposerThreadDraftState> = {
-      prompt: draft.prompt,
-      attachments: draft.persistedAttachments,
-      ...(draft.files.length > 0
-        ? {
-            files: draft.files.map((file) => ({
-              id: file.id,
-              name: file.name,
-              mimeType: file.mimeType,
-              sizeBytes: file.sizeBytes,
-              ...(file.source ? { source: file.source } : {}),
-              ...(file.uploadedAttachmentId && file.uploadEnvironmentId
-                ? {
-                    attachmentId: file.uploadedAttachmentId,
-                    environmentId: file.uploadEnvironmentId,
-                  }
-                : {}),
-            })),
-          }
-        : {}),
-      ...(draft.terminalContexts.length > 0
-        ? {
-            terminalContexts: draft.terminalContexts.map((context) => ({
-              id: context.id,
-              threadId: context.threadId,
-              createdAt: context.createdAt,
-              terminalId: context.terminalId,
-              terminalLabel: context.terminalLabel,
-              lineStart: context.lineStart,
-              lineEnd: context.lineEnd,
-              text: context.text,
-            })),
-          }
-        : {}),
-      ...(draft.previewAnnotations.length > 0
-        ? {
-            previewAnnotations: draft.previewAnnotations.map(
-              (annotation) => ({ ...annotation }) as DeepMutable<PreviewAnnotationPayload>,
-            ),
-          }
-        : {}),
-      ...(draft.reviewComments.length > 0
-        ? {
-            reviewComments: draft.reviewComments.map((comment) => ({ ...comment })),
-          }
-        : {}),
-      ...(draft.threadContexts.length > 0
-        ? { threadContexts: draft.threadContexts.map((record) => ({ ...record })) }
-        : {}),
-      ...(draft.environmentContexts.length > 0
-        ? { environmentContexts: draft.environmentContexts.map((record) => ({ ...record })) }
-        : {}),
-      ...(draft.replyTo
-        ? { replyTo: { ...draft.replyTo } as DeepMutable<ResponseContextRecord> }
-        : {}),
-      ...(hasModelData
-        ? {
-            modelSelectionByProvider: compactModelSelectionByProvider(
-              draft.modelSelectionByProvider,
-            ),
-            activeProvider: draft.activeProvider,
-            ...(draft.modelSelectionExplicit ? { modelSelectionExplicit: true } : {}),
-          }
-        : {}),
-      ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
-      ...(draft.interactionMode ? { interactionMode: draft.interactionMode } : {}),
-    };
-    persistedDraftsByThreadKey[threadKey] = persistedDraft;
   }
   const persistedDraftThreadsByThreadKey: DeepMutable<
     PersistedComposerDraftStoreState["draftThreadsByThreadKey"]
@@ -2548,11 +2614,16 @@ export function partializeComposerDraftStoreState(
     if (!keptSessionKeys.has(threadKey)) {
       continue;
     }
-    const { worktreeRepositories, ...persistedDraftThread } = draftThread;
-    persistedDraftThreadsByThreadKey[threadKey] = {
-      ...persistedDraftThread,
-      ...(worktreeRepositories ? { worktreeRepositories: [...worktreeRepositories] } : {}),
-    };
+    let persistedDraftThread = partializedDraftThreadCache.get(draftThread);
+    if (persistedDraftThread === undefined) {
+      const { worktreeRepositories, ...rest } = draftThread;
+      persistedDraftThread = {
+        ...rest,
+        ...(worktreeRepositories ? { worktreeRepositories: [...worktreeRepositories] } : {}),
+      };
+      partializedDraftThreadCache.set(draftThread, persistedDraftThread);
+    }
+    persistedDraftThreadsByThreadKey[threadKey] = persistedDraftThread;
   }
   return {
     draftsByThreadKey: persistedDraftsByThreadKey,

@@ -1855,8 +1855,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       );
       return;
     }
-    onTypingGuardDraftChange();
-    if (textChanged) pendingPromptHistoryRef.current = null;
+    if (textChanged) {
+      onTypingGuardDraftChange();
+      pendingPromptHistoryRef.current = null;
+    }
     promptRef.current = nextPrompt;
     setPrompt(nextPrompt);
     if (promptHistoryPositionRef.current?.position.recalled !== nextPrompt) {

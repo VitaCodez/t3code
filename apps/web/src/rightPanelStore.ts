@@ -6,7 +6,7 @@ import {
 import { EnvironmentId, RunId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 
 import { useClosedViewStore } from "./closedViewStore";
 import { m } from "./i18n/messages";
@@ -1658,9 +1658,39 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     {
       name: RIGHT_PANEL_STORAGE_KEY,
       version: RIGHT_PANEL_STORAGE_VERSION,
-      storage: createJSONStorage(() =>
-        resolveStorage(typeof window !== "undefined" ? window.localStorage : undefined),
-      ),
+      storage: (() => {
+        const storage = resolveStorage(
+          typeof window !== "undefined" ? window.localStorage : undefined,
+        );
+        let lastSerialized: string | null = null;
+        return {
+          getItem: (name: string) => {
+            const raw = storage.getItem(name);
+            if (typeof raw !== "string") {
+              lastSerialized = null;
+              return null;
+            }
+            lastSerialized = raw;
+            try {
+              return JSON.parse(raw);
+            } catch {
+              lastSerialized = null;
+              return null;
+            }
+          },
+          setItem: (name: string, value: unknown) => {
+            const serialized = JSON.stringify(value);
+            // Skip redundant synchronous localStorage writes when only non-persisted fields changed.
+            if (serialized === lastSerialized) return;
+            lastSerialized = serialized;
+            storage.setItem(name, serialized);
+          },
+          removeItem: (name: string) => {
+            lastSerialized = null;
+            storage.removeItem(name);
+          },
+        };
+      })(),
       partialize: (state) => ({
         byThreadKey: Object.fromEntries(
           Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) =>

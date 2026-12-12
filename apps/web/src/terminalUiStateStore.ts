@@ -1,7 +1,7 @@
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { type ScopedThreadRef } from "@t3tools/contracts";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist } from "zustand/middleware";
 import { resolveStorage } from "./lib/storage";
 import {
   DEFAULT_THREAD_TERMINAL_HEIGHT,
@@ -831,7 +831,36 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
     {
       name: TERMINAL_UI_STATE_STORAGE_KEY,
       version: 4,
-      storage: createJSONStorage(createTerminalUiStateStorage),
+      storage: (() => {
+        const storage = createTerminalUiStateStorage();
+        let lastSerialized: string | null = null;
+        return {
+          getItem: (name: string) => {
+            const raw = storage.getItem(name);
+            if (typeof raw !== "string") {
+              lastSerialized = null;
+              return null;
+            }
+            lastSerialized = raw;
+            try {
+              return JSON.parse(raw);
+            } catch {
+              lastSerialized = null;
+              return null;
+            }
+          },
+          setItem: (name: string, value: unknown) => {
+            const serialized = JSON.stringify(value);
+            if (serialized === lastSerialized) return;
+            lastSerialized = serialized;
+            storage.setItem(name, serialized);
+          },
+          removeItem: (name: string) => {
+            lastSerialized = null;
+            storage.removeItem(name);
+          },
+        };
+      })(),
       migrate: migratePersistedTerminalUiStateStoreState,
       partialize: (state) => ({
         terminalUiStateByThreadKey: state.terminalUiStateByThreadKey,

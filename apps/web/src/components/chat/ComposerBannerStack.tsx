@@ -115,16 +115,25 @@ function NoticeText({
     };
     measure();
     const stopObserving = observeResize([text, banner ?? text], measure);
+    let measureFrame: number | null = null;
+    const scheduleMeasure = () => {
+      if (measureFrame !== null) return;
+      measureFrame = window.requestAnimationFrame(() => {
+        measureFrame = null;
+        measure();
+      });
+    };
     let content = text.textContent;
     const mutations = new MutationObserver(() => {
       if (text.textContent !== content) {
         content = text.textContent;
         setDetailsAtWidth(null);
       }
-      measure();
+      scheduleMeasure();
     });
     mutations.observe(text, { childList: true, subtree: true, characterData: true });
     return () => {
+      if (measureFrame !== null) window.cancelAnimationFrame(measureFrame);
       stopObserving();
       mutations.disconnect();
     };

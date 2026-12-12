@@ -1,9 +1,9 @@
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { flushSync } from "react-dom";
 import {
   Children,
   isValidElement,
+  startTransition,
   use,
   useState,
   type ComponentProps,
@@ -57,12 +57,15 @@ export function MarkdownDetails({
             className="flex w-full cursor-pointer items-center gap-2 py-2 text-start text-sm font-medium text-foreground [&:dir(rtl)_svg]:rotate-180"
             data-slot="collapsible-trigger"
             data-markdown-details-summary=""
-            // Synchronously, so the pointer's next events reach Base UI's trigger.
-            onPointerEnter={(event) => flushSync(() => setArmed(armMode(event.currentTarget)))}
+            // Arm in a low-priority transition so dragging the pointer over collapsed details never hitches.
+            onPointerEnter={(event) => {
+              const mode = armMode(event.currentTarget);
+              startTransition(() => setArmed(mode));
+            }}
             // Swapping between mousedown and mouseup drops the click, so only keyboard focus arms.
             onFocus={(event) => {
               if (!event.currentTarget.matches(":focus-visible")) return;
-              flushSync(() => setArmed("focus"));
+              startTransition(() => setArmed("focus"));
             }}
             onClick={(event) => {
               setArmed(armMode(event.currentTarget));

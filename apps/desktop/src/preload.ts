@@ -105,20 +105,33 @@ function unwrapEnsureSshEnvironmentResult(result: unknown) {
 
 // Toggling this setting relaunches the app; cache per window to avoid repeated sync IPC.
 let cachedLocalEnvironmentEnabled: boolean | undefined;
+let cachedAppBranding: ReturnType<DesktopBridge["getAppBranding"]> | undefined;
+let cachedRelayTelemetryEnabled: boolean | null | undefined;
+let cachedSystemLocale: string | null | undefined;
+let cachedPreferredSystemLanguages: readonly string[] | undefined;
+let cachedLocalEnvironmentBootstraps: {
+  readonly value: ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+  readonly expiresAt: number;
+} | null = null;
+const LOCAL_BOOTSTRAPS_SYNC_TTL_MS = 1_500;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
   getDatabaseMigrationProgress: () =>
     ipcRenderer.invoke(IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL),
   getAppBranding: () => {
+    if (cachedAppBranding !== undefined) return cachedAppBranding;
     const result = ipcRenderer.sendSync(IpcChannels.GET_APP_BRANDING_CHANNEL);
-    if (typeof result !== "object" || result === null) {
-      return null;
-    }
-    return result as ReturnType<DesktopBridge["getAppBranding"]>;
+    cachedAppBranding =
+      typeof result === "object" && result !== null
+        ? (result as ReturnType<DesktopBridge["getAppBranding"]>)
+        : null;
+    return cachedAppBranding;
   },
   getRelayTelemetryEnabled: () => {
+    if (cachedRelayTelemetryEnabled !== undefined) return cachedRelayTelemetryEnabled;
     const enabled = ipcRenderer.sendSync(IpcChannels.GET_RELAY_TELEMETRY_ENABLED_CHANNEL);
-    return enabled === null ? null : enabled === true;
+    cachedRelayTelemetryEnabled = enabled === null ? null : enabled === true;
+    return cachedRelayTelemetryEnabled;
   },
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   getClientPlatform: () => clientPlatform,
@@ -143,21 +156,38 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
+    if (cachedSystemLocale !== undefined) return cachedSystemLocale;
     const result = ipcRenderer.sendSync(IpcChannels.GET_SYSTEM_LOCALE_CHANNEL);
-    return typeof result === "string" ? result : null;
+    cachedSystemLocale = typeof result === "string" ? result : null;
+    return cachedSystemLocale;
   },
   getPreferredSystemLanguages: () => {
+    if (cachedPreferredSystemLanguages !== undefined) return [...cachedPreferredSystemLanguages];
     const result: unknown = ipcRenderer.sendSync(
       IpcChannels.GET_PREFERRED_SYSTEM_LANGUAGES_CHANNEL,
     );
-    return Array.isArray(result) ? result.filter((tag) => typeof tag === "string") : [];
+    cachedPreferredSystemLanguages = Array.isArray(result)
+      ? result.filter((tag) => typeof tag === "string")
+      : [];
+    return [...cachedPreferredSystemLanguages];
   },
   getLocalEnvironmentBootstraps: () => {
-    const result = ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL);
-    if (!Array.isArray(result)) {
-      return [];
+    const now = performance.now();
+    if (
+      cachedLocalEnvironmentBootstraps !== null &&
+      now < cachedLocalEnvironmentBootstraps.expiresAt
+    ) {
+      return cachedLocalEnvironmentBootstraps.value;
     }
-    return result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>;
+    const result = ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL);
+    const bootstraps = Array.isArray(result)
+      ? (result as ReturnType<DesktopBridge["getLocalEnvironmentBootstraps"]>)
+      : [];
+    cachedLocalEnvironmentBootstraps = {
+      value: bootstraps,
+      expiresAt: now + LOCAL_BOOTSTRAPS_SYNC_TTL_MS,
+    };
+    return bootstraps;
   },
   getLocalEnvironmentBearerToken: () =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL),

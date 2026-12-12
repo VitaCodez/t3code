@@ -660,19 +660,32 @@ function useLabelsOverflow(): readonly [
       );
     };
     observeSizes();
+    let measureFrame: number | null = null;
+    let pendingReobserve = false;
+    const scheduleMeasure = (reobserve: boolean) => {
+      pendingReobserve = pendingReobserve || reobserve;
+      if (measureFrame !== null) return;
+      measureFrame = window.requestAnimationFrame(() => {
+        measureFrame = null;
+        const shouldReobserve = pendingReobserve;
+        pendingReobserve = false;
+        if (shouldReobserve) observeSizes();
+        else measure();
+      });
+    };
     // Text and control changes alter natural widths without resizing a hidden
-    // or squeezed label, so they re-measure too. Only added or removed elements
-    // can change the observed set; re-subscribing delivers a measure itself.
+    // or squeezed label, so they re-measure too. Coalesce via rAF to avoid synchronous
+    // repeated forced layouts across thread switches.
     const mutations = new MutationObserver((records) => {
       const elementsChanged = records.some((record) =>
         [...record.addedNodes, ...record.removedNodes].some((node) => node instanceof Element),
       );
-      if (elementsChanged) observeSizes();
-      else measure();
+      scheduleMeasure(elementsChanged);
     });
     mutations.observe(current, { childList: true, characterData: true, subtree: true });
     document.fonts.addEventListener("loadingdone", measure);
     return () => {
+      if (measureFrame !== null) window.cancelAnimationFrame(measureFrame);
       stopResize();
       mutations.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);

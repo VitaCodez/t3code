@@ -4,8 +4,19 @@ import { cn } from "~/lib/utils";
 
 const PreviewCard = PreviewCardPrimitive.Root;
 
-function PreviewCardTrigger(props: PreviewCardPrimitive.Trigger.Props) {
-  return <PreviewCardPrimitive.Trigger data-slot="preview-card-trigger" {...props} />;
+function PreviewCardTrigger({
+  delay = 250,
+  closeDelay = 100,
+  ...props
+}: PreviewCardPrimitive.Trigger.Props) {
+  return (
+    <PreviewCardPrimitive.Trigger
+      data-slot="preview-card-trigger"
+      delay={delay}
+      closeDelay={closeDelay}
+      {...props}
+    />
+  );
 }
 
 function PreviewCardPopup({
@@ -30,7 +41,7 @@ function PreviewCardPopup({
       >
         <PreviewCardPrimitive.Popup
           className={cn(
-            "origin-(--transform-origin) rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none transition-[scale,opacity] data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
+            "origin-(--transform-origin) rounded-lg border bg-popover text-popover-foreground shadow-lg outline-none transition-[scale,opacity] duration-100 data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0",
             className,
           )}
           data-slot="preview-card-popup"

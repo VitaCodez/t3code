@@ -76,16 +76,27 @@ function scheduleFit(head: HTMLElement) {
 function fitPendingHeads() {
   const heads = [...pendingFits].filter((head) => head.isConnected);
   pendingFits.clear();
+  if (heads.length === 0) return;
   const overflowing = heads.map(
     (head) => head.scrollWidth > head.clientWidth && head.firstChild instanceof Text,
   );
-  heads.forEach((head, index) => head.toggleAttribute("data-overflow", overflowing[index]));
+  // Only mutate data-overflow when it actually changed to avoid unnecessary style invalidation before measureSlack.
+  heads.forEach((head, index) => {
+    const nextOverflow = overflowing[index] === true;
+    if (head.hasAttribute("data-overflow") !== nextOverflow) {
+      head.toggleAttribute("data-overflow", nextOverflow);
+    }
+  });
   const slacks = heads.map((head, index) => (overflowing[index] ? measureSlack(head) : 0));
   heads.forEach((head, index) => {
     const slack = slacks[index]!;
-    head.style.clipPath = slack > 0 ? `inset(-0.25em ${slack}px -0.25em 0)` : "";
+    const nextClip = slack > 0 ? `inset(-0.25em ${slack}px -0.25em 0)` : "";
+    if (head.style.clipPath !== nextClip) head.style.clipPath = nextClip;
     const tail = head.nextElementSibling;
-    if (tail instanceof HTMLElement) tail.style.translate = slack > 0 ? `-${slack}px 0` : "";
+    const nextTranslate = slack > 0 ? `-${slack}px 0` : "";
+    if (tail instanceof HTMLElement && tail.style.translate !== nextTranslate) {
+      tail.style.translate = nextTranslate;
+    }
   });
 }
 

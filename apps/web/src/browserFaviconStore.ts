@@ -7,7 +7,7 @@ import {
 import type { DesktopPreviewFavicon, ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { persist, type StorageValue } from "zustand/middleware";
 
 import { normalizeHostname } from "~/browser/browserTargetResolver";
 import { readThreadShell, useQuietThreadShell } from "~/state/entities";
@@ -154,7 +154,39 @@ export const useBrowserFaviconStore = create<BrowserFaviconStoreState>()(
     {
       name: BROWSER_FAVICON_STORAGE_KEY,
       version: 1,
-      storage: createJSONStorage(resolveBrowserFaviconStorage),
+      storage: (() => {
+        const storage = resolveBrowserFaviconStorage();
+        let lastWrittenByKey: BrowserFaviconStoreState["byKey"] | null = null;
+        return {
+          getItem: (name: string) => {
+            const raw = storage.getItem(name);
+            if (typeof raw !== "string") {
+              lastWrittenByKey = null;
+              return null;
+            }
+            try {
+              const parsed = JSON.parse(raw) as StorageValue<
+                Pick<BrowserFaviconStoreState, "byKey">
+              >;
+              lastWrittenByKey = parsed.state?.byKey ?? null;
+              return parsed;
+            } catch {
+              lastWrittenByKey = null;
+              return null;
+            }
+          },
+          setItem: (name: string, value: StorageValue<Pick<BrowserFaviconStoreState, "byKey">>) => {
+            // Skip serializing all cached base64 favicons when only pendingByThreadKey changed.
+            if (value.state.byKey === lastWrittenByKey) return;
+            lastWrittenByKey = value.state.byKey;
+            storage.setItem(name, JSON.stringify(value));
+          },
+          removeItem: (name: string) => {
+            lastWrittenByKey = null;
+            storage.removeItem(name);
+          },
+        };
+      })(),
       partialize: (state) => ({ byKey: state.byKey }),
       migrate: migratePersistedBrowserFaviconState,
       merge: mergeBrowserFaviconState,

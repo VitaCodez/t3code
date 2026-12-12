@@ -50,7 +50,32 @@ type StyledRange = TextRange & {
   markers: { at: number; closing: boolean; text: string }[];
 };
 
+function docHasStyleMarks(doc: ProseMirrorNode): boolean {
+  let found = false;
+  doc.descendants((node) => {
+    if (found) return false;
+    if (node.type.name === "codeBlock") return false;
+    if (node.isInline && node.marks.length > 0) {
+      for (const mark of node.marks) {
+        if (
+          mark.type.name === "bold" ||
+          mark.type.name === "italic" ||
+          mark.type.name === "strike" ||
+          mark.type.name === "code"
+        ) {
+          found = true;
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+  return found;
+}
+
 function collectStyledRanges(doc: ProseMirrorNode): StyledRange[] {
+  // Fast-path plain text prompts to avoid serializing the entire editor doc on every keystroke.
+  if (!docHasStyleMarks(doc)) return [];
   const ranges: StyledRange[] = [];
   const map = serializeEditorDoc(doc);
   let range: StyledRange | null = null;

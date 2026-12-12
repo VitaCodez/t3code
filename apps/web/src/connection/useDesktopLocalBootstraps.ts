@@ -4,7 +4,7 @@ import { Atom } from "effect/reactivity";
 
 import { readDesktopSecondaryBootstraps } from "./desktopLocal";
 
-const DESKTOP_LOCAL_BOOTSTRAP_POLL_MS = 2_000;
+const DESKTOP_LOCAL_BOOTSTRAP_POLL_MS = 10_000;
 
 /**
  * The bridge exposes no change event, so this re-reads on an interval while

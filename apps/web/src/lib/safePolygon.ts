@@ -382,6 +382,10 @@ export function trackSafePolygon(options: {
     return distanceSquared < thresholdSquared;
   };
 
+  // Measure once per safe-polygon tracking session instead of forcing 2x layout on every pointermove.
+  const cachedRefRect = options.referenceRect ?? reference.getBoundingClientRect();
+  const cachedFloatingRect = floating.getBoundingClientRect();
+
   const evaluate = (event: SafePolygonLeaveEvent) => {
     clearTimer();
     if (!active) return;
@@ -400,13 +404,11 @@ export function trackSafePolygon(options: {
     }
     if (hasOpenChild?.()) return;
 
-    const refRect = options.referenceRect ?? reference.getBoundingClientRect();
-    const floatingRect = floating.getBoundingClientRect();
     const region = isPointInSafePolygon({
       point: { x: event.clientX, y: event.clientY },
       origin,
-      refRect,
-      floatingRect,
+      refRect: cachedRefRect,
+      floatingRect: cachedFloatingRect,
       side,
     });
     if (region === "trough") return;

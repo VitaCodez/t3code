@@ -30,8 +30,8 @@ import {
   useTooltipScrollTracker,
 } from "./tooltip";
 
-// Base UI's tooltip timing: open after a rest, reopen at once right after another closed.
-const OPEN_DELAY_MS = 600;
+// Snappy tooltip timing: open quickly after a brief rest, reopen at once right after another closed.
+const OPEN_DELAY_MS = 250;
 const REOPEN_WINDOW_MS = 400;
 // Time to travel from the trigger into a hoverable popup.
 const CLOSE_GRACE_MS = 100;
@@ -188,11 +188,18 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
         open: true,
         instant: active !== null && active.anchor !== anchor && !isLikePlacement(active, content),
       };
-      // A Root that mounts open skips Base UI's mount transition, so the popup would slide in from (0,0).
-      if (!current.current) flushSync(() => commit({ ...next, open: false }));
       const open = current.current?.open === true;
       const reopen = performance.now() - lastClosedAt.current < REOPEN_WINDOW_MS;
-      if (immediate || open || reopen) {
+      const shouldOpenNow = immediate || open || reopen;
+      // A Root that mounts open skips Base UI's mount transition, so flushSync only when opening immediately.
+      if (!current.current) {
+        if (shouldOpenNow) {
+          flushSync(() => commit({ ...next, open: false }));
+        } else {
+          commit({ ...next, open: false });
+        }
+      }
+      if (shouldOpenNow) {
         commit(next);
         return;
       }
